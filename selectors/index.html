@@ -570,6 +570,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#one-read-chosen-by-who-is-asking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One read, chosen by who is asking
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#server-arguments-seeds-and-route-values" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -854,6 +865,17 @@
     <span class="md-ellipsis">
       
         How many queries a page costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#one-read-chosen-by-who-is-asking" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One read, chosen by who is asking
       
     </span>
   </a>
@@ -1413,6 +1435,14 @@ filter's choices. The example's tests hold three queries for both its pages
 at three books and at thirty. A query per row is the template's, from a
 relation the selector does not join, which is why the example's <code>books()</code>
 selects the author the table shows.</p>
+<h2 id="one-read-chosen-by-who-is-asking">One read, chosen by who is asking<a class="headerlink" href="#one-read-chosen-by-who-is-asking" title="Permanent link">&para;</a></h2>
+<p>As on the form pages (<a href="../pages/#one-operation-chosen-by-who-is-asking">one operation, chosen by who is
+asking</a>): <code>specs</code> names every
+read the route may serve, <code>spec</code> the default among them, and an override of
+<code>served_spec()</code> chooses one per request. <code>as_view()</code> checks every candidate
+as it checks <code>spec</code> - its kind, its route, paging, table and rows' display -
+and a <code>served_spec()</code> answering any other read is refused when the request is
+served.</p>
 <h2 id="server-arguments-seeds-and-route-values">Server arguments, seeds and route values<a class="headerlink" href="#server-arguments-seeds-and-route-values" title="Permanent link">&para;</a></h2>
 <p>As on every page: a route's captured values are arguments, <code>pool_seeds</code> and
 <code>get_pool_seeds</code> add to the call's seeds, and <code>server_arguments</code> fills a

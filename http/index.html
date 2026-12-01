@@ -1031,10 +1031,11 @@ a Validator's <code>parameters</code> may query to declare what it takes.</p>
 <h2 id="the-class-form">The class form<a class="headerlink" href="#the-class-form" title="Permanent link">&para;</a></h2>
 <p><a class="autorefs autorefs-internal" title="SpecView" href="../reference/#django_spec_html.http.spec_view.SpecView"><code>SpecView</code></a> is one spec as a
 view, and every attribute can be passed to <code>as_view()</code> or set on a subclass:
-<code>spec</code>, <code>success_status</code>, <code>unknown_arguments</code>, <code>pool_seeds</code>, <code>methods</code>,
+<code>spec</code>, <code>specs</code>, <code>success_status</code>, <code>unknown_arguments</code>, <code>pool_seeds</code>, <code>methods</code>,
 <code>route_kwargs</code> and <code>server_arguments</code>. Two methods a subclass may override,
 <code>get_pool_seeds(request)</code> and <code>get_server_arguments(request)</code>, are
-<a href="#what-the-request-carries">what the request carries</a> to the call.</p>
+<a href="#what-the-request-carries">what the request carries</a> to the call, and a
+third, <code>served_spec()</code>, chooses among <code>specs</code>.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">urlpatterns</span> <span class="o">=</span> <span class="p">[</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="c1"># A read answers GET and HEAD, and its query string is its arguments:</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="c1"># /notes/?search=draft&amp;ordering=-title</span>
@@ -1072,6 +1073,14 @@ its methods follow the spec it compiles to.</p>
 the same view with every handler async, through <code>adispatch_request</code>. Django
 serves a class async only when all of its handlers are, which is why it is a
 class of its own rather than a setting.</p>
+<p><strong>One route may serve one of several specs</strong>, chosen per request: <code>specs</code>
+names every candidate, <code>spec</code> the default among them, and an override of
+<code>served_spec()</code> chooses, as on the
+<a href="../pages/#one-operation-chosen-by-who-is-asking">pages</a>. <code>as_view()</code> checks
+every candidate as it checks <code>spec</code>, and refuses one served on other methods
+than <code>spec</code>, since a route answers one set; a <code>served_spec()</code> answering any
+other spec is refused when the request is served. <code>AsyncSpecView</code> runs
+<code>served_spec()</code> in the executor hop its other hooks run in.</p>
 <h2 id="arguments">Arguments<a class="headerlink" href="#arguments" title="Permanent link">&para;</a></h2>
 <p><a class="autorefs autorefs-internal" title="request_arguments" href="../reference/#django_spec_html.http.request_arguments.request_arguments"><code>request_arguments</code></a>
 reads them, by method and body:</p>

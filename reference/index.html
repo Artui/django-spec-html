@@ -1520,6 +1520,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_html.http.spec_view.SpecView.served_spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        served_spec
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -1542,6 +1553,17 @@
     <span class="md-ellipsis">
       
         answer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_html.http.async_spec_view.AsyncSpecView.served_spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        served_spec
       
     </span>
   </a>
@@ -2702,6 +2724,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#django_spec_html.http.spec_view.SpecView.served_spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        served_spec
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2724,6 +2757,17 @@
     <span class="md-ellipsis">
       
         answer
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#django_spec_html.http.async_spec_view.AsyncSpecView.served_spec" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        served_spec
       
     </span>
   </a>
@@ -3195,7 +3239,8 @@ what the operation returns, which need not be its target, so a page
 presents its target only where it says the Output describes it. On, the
 target is presented through the spec's presenter - its own, or its output
 selector's - with the context dispatch hands it, projected by the kernel's
-<code>project_payload</code>, and with every <code>HANDLE</code> dropped as well as every
+<code>project_payload</code>, each choice spoken as its display by <code>spoken_choices</code>,
+and with every <code>HANDLE</code> dropped as well as every
 <code>HIDDEN</code> one. A row's is a dict of its <code>fields</code>, with <code>label</code>, the
 value of the field marked <code>LABEL</code>, beside them where there is one, and
 <code>pairs</code>, the same fields as name and value in order, for a template to
@@ -3321,6 +3366,19 @@ any Django view, and the template renders <code>{% csrf_token %}</code>.</p>
             <td>
               <div class="doc-md-description">
                 <p>The operation served. Required, unless <code>actions</code> is set.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="django_spec_html.views.spec_form_view.SpecFormView.specs">specs</span></code></td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<a class="autorefs autorefs-external" title="django_service_specs.ServiceSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.service_spec.ServiceSpec">ServiceSpec</a>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Every operation the route may serve, <code>spec</code> among them,
+each checked at <code>as_view()</code>; <code>served_spec()</code> chooses one per
+request. <code>None</code>, the default, serves <code>spec</code> alone.</p>
               </div>
             </td>
           </tr>
@@ -3976,7 +4034,7 @@ and an empty body in place of the result fragment, with no trigger:
 
     <div class="doc doc-contents ">
 
-        <p><code>spec</code>, or the action <code>action_name</code> names, the first before a post chose one.</p>
+        <p><code>spec</code>, the action <code>action_name</code> names (else the first), or an override's choice.</p>
 
 
     </div>
@@ -4149,6 +4207,19 @@ no URL to return to would have nowhere to go.</p>
               <div class="doc-md-description">
                 <p>The operation served, declaring no Validator. Required, unless
 <code>actions</code> is set.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="django_spec_html.views.spec_confirm_view.SpecConfirmView.specs">specs</span></code></td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<a class="autorefs autorefs-external" title="django_service_specs.ServiceSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.service_spec.ServiceSpec">ServiceSpec</a>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Every operation the route may serve, <code>spec</code> among them,
+each checked at <code>as_view()</code>; <code>served_spec()</code> chooses one per
+request. <code>None</code>, the default, serves <code>spec</code> alone.</p>
               </div>
             </td>
           </tr>
@@ -4776,7 +4847,7 @@ Override it to read the result, under <code>result.value</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>spec</code>, or the action <code>action_name</code> names, the first before a post chose one.</p>
+        <p><code>spec</code>, the action <code>action_name</code> names (else the first), or an override's choice.</p>
 
 
     </div>
@@ -4971,6 +5042,19 @@ every post carries.</p>
             <td>
               <div class="doc-md-description">
                 <p>The <code>many</code> operation served. Required.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="django_spec_html.views.spec_form_set_view.SpecFormSetView.specs">specs</span></code></td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<a class="autorefs autorefs-external" title="django_service_specs.ServiceSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.service_spec.ServiceSpec">ServiceSpec</a>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Every operation the route may serve, <code>spec</code> among them,
+each checked at <code>as_view()</code>; <code>served_spec()</code> chooses one per
+request. <code>None</code>, the default, serves <code>spec</code> alone.</p>
               </div>
             </td>
           </tr>
@@ -5495,7 +5579,7 @@ or the result, under <code>result.value</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p><code>spec</code>, or the action <code>action_name</code> names, the first before a post chose one.</p>
+        <p><code>spec</code>, the action <code>action_name</code> names (else the first), or an override's choice.</p>
 
 
     </div>
@@ -5674,6 +5758,19 @@ cannot display a row.</p>
               <div class="doc-md-description">
                 <p>The read served: a <code>SelectorSpec</code>, or a <code>SpecSource</code>
 compiling to one. Required.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="django_spec_html.views.spec_selector_view.SpecSelectorView.specs">specs</span></code></td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<a class="autorefs autorefs-external" title="django_service_specs.SelectorSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.selector_spec.SelectorSpec">SelectorSpec</a> | <a class="autorefs autorefs-external" title="django_service_specs.SpecSource" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.spec_source.SpecSource">SpecSource</a>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Every read the route may serve, <code>spec</code> among them, each
+checked at <code>as_view()</code>; <code>served_spec()</code> chooses one per
+request. <code>None</code>, the default, serves <code>spec</code> alone.</p>
               </div>
             </td>
           </tr>
@@ -6026,7 +6123,10 @@ paging keys are popped off a copy of it as lists; anything else is a
 
     <div class="doc doc-contents ">
 
-        <p><code>spec</code>, compiled: <code>as_view</code> refused a view whose spec is not a <code>SelectorSpec</code>.</p>
+        <p>The read this request is served: <code>spec</code> compiled, unless overridden.</p>
+<p>Override it to choose one of <code>specs</code> per request, by who is asking:
+<code>as_view()</code> checks <code>spec</code> and every one of <code>specs</code>, and an answer
+outside them is refused when the request is served.</p>
 
 
     </div>
@@ -6974,6 +7074,20 @@ that wants it.</p>
             </td>
           </tr>
           <tr class="doc-section-item">
+            <td><code><span title="django_spec_html.http.spec_view.SpecView.specs">specs</span></code></td>
+            <td>
+                  <code><span title="collections.abc.Sequence">Sequence</span>[<a class="autorefs autorefs-external" title="django_service_specs.ServiceSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.service_spec.ServiceSpec">ServiceSpec</a> | <a class="autorefs autorefs-external" title="django_service_specs.SelectorSpec" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.selector_spec.SelectorSpec">SelectorSpec</a> | <a class="autorefs autorefs-external" title="django_service_specs.SpecSource" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.spec_source.SpecSource">SpecSource</a>] | None</code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Every operation the route may serve, <code>spec</code> among them, each
+checked at <code>as_view()</code> and served on its methods;
+<code>served_spec()</code> chooses one per request. <code>None</code>, the
+default, serves <code>spec</code> alone.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
             <td><code><span title="django_spec_html.http.spec_view.SpecView.success_status">success_status</span></code></td>
             <td>
                   <code><span title="int">int</span> | None</code>
@@ -7092,6 +7206,26 @@ through <code>get_server_arguments</code>, and its names may not.</p>
 
 </div>
 
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_html.http.spec_view.SpecView.served_spec" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">served_spec</span>
+
+
+<a href="#django_spec_html.http.spec_view.SpecView.served_spec" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">served_spec</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">ServiceSpec</span> <span class="o">|</span> <span class="n">SelectorSpec</span> <span class="o">|</span> <span class="n">SpecSource</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The spec this request is served: <code>spec</code>, or one of <code>specs</code> an override chooses.</p>
+
+
+    </div>
+
+</div>
+
 
 
   </div>
@@ -7131,7 +7265,7 @@ a spec may be served on is async here, not only the ones it answers by
 default. Under ASGI this keeps the request off a worker thread until the
 kernel needs one; under WSGI Django runs it in an event loop of its own,
 which costs more than <code>SpecView</code> and buys nothing.</p>
-<p><code>get_pool_seeds</code> and <code>get_server_arguments</code> stay sync methods, run
+<p><code>get_pool_seeds</code>, <code>get_server_arguments</code> and <code>served_spec</code> stay sync methods, run
 in an executor hop of their own before dispatch, so an override reading
 <code>request.user</code> or a model is never a query on the event loop.
 <code>as_view()</code> refuses an <code>async def</code> one, which would never be awaited.</p>
@@ -7177,6 +7311,26 @@ cannot stand in for a sync one.</p>
     <div class="doc doc-contents ">
 
         <p>Dispatch the spec from async code, the route's kwargs as <code>url_kwargs</code>.</p>
+
+
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
+<h3 id="django_spec_html.http.async_spec_view.AsyncSpecView.served_spec" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">served_spec</span>
+
+
+<a href="#django_spec_html.http.async_spec_view.AsyncSpecView.served_spec" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">served_spec</span><span class="p">()</span> <span class="o">-&gt;</span> <span class="n">ServiceSpec</span> <span class="o">|</span> <span class="n">SelectorSpec</span> <span class="o">|</span> <span class="n">SpecSource</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>The spec this request is served: <code>spec</code>, or one of <code>specs</code> an override chooses.</p>
 
 
     </div>
