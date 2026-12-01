@@ -1106,15 +1106,13 @@ def check_display(
     *,
     shown: str = "its target",
     remedy: str = "leave display_target off",
-) -> None:
-    """Refuse a page displaying ``shown`` whose spec's Output cannot display it, naming both."""
+    label_fallback: bool = False,
+) -> str | None:
+    """Refuse a page displaying ``shown`` its spec's Output cannot display; the fallback label."""
+    named = spec_named(spec)
     if isinstance(spec, SelectorSpec):
-        called = spec.selector
-        named = f"the selector spec of {getattr(called, '__qualname__', type(called).__qualname__)}"
         source = "a presenter"
     else:
-        called = spec.service
-        named = f"the spec of {getattr(called, '__qualname__', type(called).__qualname__)}"
         source = "a presenter or an output_selector_spec"
     if spec.output() is None:
         raise ImproperlyConfigured(
@@ -1127,12 +1125,38 @@ def check_display(
         raise ImproperlyConfigured(
             f"{label} cannot display {shown.replace('its ', 'the ', 1)} of {named}: {refused}"
         ) from refused
-    if not projection.fields:
+    chosen = fallback_label(spec, projection) if label_fallback else None
+    if not projection.fields and chosen is None:
         raise ImproperlyConfigured(
             f"{label} displays {shown} by its Output's markings, and {named}'s Output "
             "marks none of its own fields with a FieldMarking: mark the field naming the "
             f"row FieldMarking.label(), or {remedy}."
         )
+    return chosen
+
+
+def spec_named(spec: ServiceSpec | SelectorSpec) -> str:
+    """``spec`` as a refusal names it: by the qualified name of its selector or service."""
+    if isinstance(spec, SelectorSpec):
+        called = spec.selector
+        return f"the selector spec of {getattr(called, '__qualname__', type(called).__qualname__)}"
+    called = spec.service
+    return f"the spec of {getattr(called, '__qualname__', type(called).__qualname__)}"
+
+
+def fallback_label(spec: ServiceSpec | SelectorSpec, projection: AudienceProjection) -> str | None:
+    """With no field marked label, the first ``CONTENT`` string field of the Output, or ``None``."""
+    output = spec.output()
+    if projection.label is not None or output is None:
+        return None
+    return next(
+        (
+            field.name
+            for field in output
+            if field.type == "string" and projection.audience(field.name) is FieldAudience.CONTENT
+        ),
+        None,
+    )
 
 
 def displayed(presented: Any, projection: AudienceProjection) -> dict[str, Any]:

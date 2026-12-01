@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **A selector page renders a spec's shapes as a GET form.** A spec declaring `shapes`
+  gets `shape_form` in the context, and the shipped `spec_selector.html` renders it above
+  the results: one input per shape, labelled by its name with its `help` beside it (a
+  checkbox for a boolean, a select for a scalar with `choices`, a text input per value
+  otherwise), every other key the page read kept as a hidden input, page and filters
+  among them. The filter form keeps the shapes in turn. The shapes were already read from
+  the query string, as every declared parameter is, and reach `PresentationContext.shapes`
+  and a callable naming `shapes`; tests now hold that. `as_view()` refuses a shape a query
+  string cannot spell: an object, or an array of anything but scalars.
+- **`django_spec_html.W001`**, a system check warning for each routed `SpecSelectorView`
+  that labels its rows by a fallback field, naming the view, the spec and the field, with
+  the hint to mark one `FieldMarking.label()`.
+
+### Changed
+- **A selector page whose Output marks no label field labels each row by its first
+  `CONTENT` string field**, in declared order, never a `HANDLE` or `HIDDEN` one, so a spec
+  written for another transport serves a list page as it stands. `as_view()` refused an
+  Output marking none of its fields; it now refuses one only when it also holds no such
+  string field, with the same message. An Output that marks fields but no label, and
+  holds such a field, was shown by its `pairs` and is now shown by that field. A marked
+  label, `table_class` and `display_rows = False` behave as before; the form pages'
+  `display_target` is unchanged.
+
 ## [0.17.0] — 2026-12-01
 
 ### Added

@@ -11,6 +11,7 @@ import django_tables2 as tables
 import pytest
 from django import forms
 from django.contrib.auth import get_user_model
+from django.core import checks
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.db import connection
@@ -24,8 +25,10 @@ from django.http import (
     StreamingHttpResponse,
 )
 from django.template import TemplateSyntaxError
+from django.test import override_settings
 from django.test.utils import CaptureQueriesContext
-from django.urls import path
+from django.urls import include, path
+from django.views.generic import RedirectView
 from django_service_specs import (
     DEFAULT_PAGE_SIZE,
     DEFAULT_POOL_SEEDS,
@@ -333,16 +336,72 @@ class TestTheRowsDisplay:
         ):
             SpecSelectorView.as_view(spec=listing(presenter=DataclassPresenter(TwoLabels)))
 
-    def test_an_output_marking_none_of_its_fields_is_refused(self) -> None:
+    def test_an_output_with_no_string_field_to_label_by_is_refused(self) -> None:
         @dataclasses.dataclass
         class Unmarked:
+            count: int
+
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=listing(presenter=DataclassPresenter(Unmarked)))
+
+        assert str(refused.value) == (
+            "SpecSelectorView displays its rows by its Output's markings, and the selector "
+            "spec of notes_of's Output marks none of its own fields with a FieldMarking: mark "
+            "the field naming the row FieldMarking.label(), or set table_class, or "
+            "display_rows = False for a template of the project's own."
+        )
+
+    def test_an_unmarked_output_labels_each_row_by_its_first_string_field(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        @dataclasses.dataclass
+        class Unmarked:
+            pk: int
+            title: str
+            owner_id: int
+
+        response = shown(listing(presenter=DataclassPresenter(Unmarked)), user=ada)
+
+        assert response.status_code == 200
+        displays = response.context_data["row_displays"]
+        assert [each["label"] for each in displays] == [note.title for note in notes]
+        assert "<li>note 1</li>" in response.content.decode()
+
+    def test_a_handle_or_hidden_string_field_is_never_the_label(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        @dataclasses.dataclass
+        class Marked:
+            owner: Annotated[str, FieldMarking.handle()]
+            secret: Annotated[str, FieldMarking.hidden()]
             title: str
 
-        with pytest.raises(
-            ImproperlyConfigured,
-            match=r"display_rows = False for a template of the project's own\.$",
-        ):
-            SpecSelectorView.as_view(spec=listing(presenter=DataclassPresenter(Unmarked)))
+        presenter = DataclassPresenter(Marked)
+        spec = listing(
+            presenter=presenter,
+            selector=lambda: [Marked(owner="ada", secret="s", title=n.title) for n in notes],
+        )
+
+        response = shown(spec, user=ada)
+
+        assert [each["label"] for each in response.context_data["row_displays"]] == [
+            note.title for note in notes
+        ]
+
+    def test_a_marked_label_is_the_label_whatever_comes_first(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        @dataclasses.dataclass
+        class Late:
+            pk: int
+            owner_id: int
+            title: Annotated[str, FieldMarking.label()]
+
+        response = shown(listing(presenter=DataclassPresenter(Late)), user=ada)
+
+        assert [each["label"] for each in response.context_data["row_displays"]] == [
+            note.title for note in notes
+        ]
 
     def test_display_rows_off_needs_no_output(self, ada: Any, notes: list[Note]) -> None:
         response = shown(
@@ -386,6 +445,210 @@ class TestTheRowsDisplay:
         assert context.principal == ada
         assert context.call_context["view"].__class__ is SpecSelectorView
         assert context.call_context["transport"] == "html"
+
+
+@dataclasses.dataclass
+class Unlabelled:
+    pk: Annotated[int, FieldMarking.handle()]
+    title: str
+
+
+UNLABELLED = listing(presenter=DataclassPresenter(Unlabelled))
+
+
+def row_label_warnings(*patterns: Any) -> list[Any]:
+    """The ``django_spec_html.W001`` warnings a URLconf of ``patterns`` raises."""
+    with override_settings(ROOT_URLCONF=type("Urls", (), {"urlpatterns": list(patterns)})):
+        found = checks.run_checks()
+    return [each for each in found if each.id == "django_spec_html.W001"]
+
+
+class TestTheRowLabelCheck:
+    def test_a_fallback_label_is_warned_naming_the_view_the_spec_and_the_field(self) -> None:
+        (warning,) = row_label_warnings(
+            path("notes/", SpecSelectorView.as_view(spec=UNLABELLED), name="notes")
+        )
+
+        assert isinstance(warning, checks.Warning)
+        assert warning.obj is SpecSelectorView
+        assert warning.msg == (
+            "SpecSelectorView labels each row by 'title', the first CONTENT string field of "
+            "the selector spec of notes_of's Output, since it marks no field "
+            "FieldMarking.label()."
+        )
+        assert warning.hint == (
+            "Mark the field naming a row FieldMarking.label(), 'title' or another, to choose "
+            "it and silence this warning."
+        )
+
+    def test_an_included_page_and_each_of_its_specs_is_warned(self) -> None:
+        class Chosen(SpecSelectorView):
+            pass
+
+        marked = listing()
+        view = Chosen.as_view(spec=marked, specs=(marked, UNLABELLED))
+
+        (warning,) = row_label_warnings(path("in/", include([path("notes/", view)])))
+
+        assert warning.obj is Chosen
+        assert warning.msg.startswith("Chosen.specs[1] labels each row by 'title'")
+
+    @pytest.mark.parametrize(
+        "initkwargs",
+        [
+            pytest.param({"spec": listing()}, id="a marked label"),
+            pytest.param({"spec": UNLABELLED, "table_class": list}, id="a table"),
+            pytest.param({"spec": UNLABELLED, "display_rows": False}, id="no display"),
+        ],
+    )
+    def test_a_page_not_labelling_by_a_fallback_is_not_warned(
+        self, initkwargs: dict[str, Any]
+    ) -> None:
+        assert (
+            row_label_warnings(
+                path("notes/", SpecSelectorView.as_view(**initkwargs)),
+                path("plain/", lambda request: HttpResponse()),
+                path("form/", RedirectView.as_view(url="/")),
+            )
+            == []
+        )
+
+
+@dataclasses.dataclass
+class NoteWide:
+    pk: Annotated[int, FieldMarking.handle()]
+    title: Annotated[str, FieldMarking.label()]
+    archived: bool
+
+
+class Narrowing(DataclassPresenter):
+    def presented_rows(self, rows: Any, context: Any = None) -> list[Any]:
+        presented = super().presented_rows(rows, context)
+        asked = context.shapes.get("fields")
+        if not asked:
+            return presented
+        return [{k: v for k, v in each.items() if k in asked or k == "pk"} for each in presented]
+
+
+FIELDS = Parameter("fields", "array", items="string", help="The fields each row shows.")
+
+
+def shaped(*shapes: Parameter, **fields: Any) -> SelectorSpec:
+    fields.setdefault("presenter", Narrowing(NoteWide))
+    return listing(shapes=Parameters(list(shapes or [FIELDS])), **fields)
+
+
+class TestShapes:
+    def test_a_shape_in_the_query_narrows_each_row(self, ada: Any, notes: list[Note]) -> None:
+        wide = shown(shaped(), user=ada)
+        narrow = shown(shaped(), "fields=title", user=ada)
+
+        assert dict(wide.context_data["row_displays"][0]["pairs"]) == {
+            "title": "note 1",
+            "archived": False,
+        }
+        assert dict(narrow.context_data["row_displays"][0]["pairs"]) == {"title": "note 1"}
+
+    def test_a_callable_naming_shapes_sees_them(self, ada: Any, notes: list[Note]) -> None:
+        seen: list[Any] = []
+
+        def notes_shaped(*, user: Any, shapes: Any) -> Any:
+            seen.append(dict(shapes))
+            return notes_of(user=user)
+
+        shown(shaped(selector=notes_shaped), "fields=title&fields=archived", user=ada)
+
+        assert seen == [{"fields": ["title", "archived"]}]
+
+    def test_an_invalid_shape_is_the_page_s_argument_refusal(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        response = shown(shaped(Parameter("depth", "integer")), "depth=deep", user=ada)
+
+        assert response.status_code == 400
+        (error,) = response.context_data["errors"]
+        assert error.startswith("depth: ")
+
+    def test_a_shape_named_by_the_page_key_is_refused(self) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecSelectorView pages by page, "):
+            SpecSelectorView.as_view(spec=shaped(Parameter("page", "integer")))
+
+    @pytest.mark.parametrize(
+        ("shape", "spelled"),
+        [
+            pytest.param(Parameter("where", "object"), "an object", id="object"),
+            pytest.param(
+                Parameter("rows", "array", items=Parameters([Parameter("at", "integer")])),
+                "an array of objects",
+                id="array of objects",
+            ),
+            pytest.param(
+                Parameter("grid", "array", items="array"),
+                "an array of arrays",
+                id="array of arrays",
+            ),
+        ],
+    )
+    def test_a_shape_a_query_string_cannot_spell_is_refused(
+        self, shape: Parameter, spelled: str
+    ) -> None:
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=shaped(shape))
+
+        assert str(refused.value) == (
+            f"SpecSelectorView reads its spec's shapes from the query string, and the shape "
+            f"{shape.name!r} is {spelled}, which a query string cannot spell: declare it as a "
+            "scalar or an array of scalars, or serve the spec on a transport that takes JSON."
+        )
+
+    def test_the_form_holds_one_input_per_shape_and_keeps_every_other_key(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        spec = shaped(
+            FIELDS,
+            Parameter("compact", "boolean"),
+            Parameter(
+                "tone", "string", choices=("plain", "warm"), choice_labels=(("warm", "Warm"),)
+            ),
+            filter_set=TitleFilters,
+        )
+
+        page = shown(
+            spec, "fields=title&fields=archived&compact=true&tone=warm&title=note&page=1", user=ada
+        ).content.decode()
+
+        form = page[page.index('<form method="get" class="spec-shapes">') :]
+        form = form[: form.index("</form>")]
+        assert '<input type="hidden" name="title" value="note">' in form
+        assert '<input type="hidden" name="page" value="1">' in form
+        assert form.count('name="fields"') == 2
+        assert '<input type="text" name="fields" value="archived">' in form
+        assert '<label for="id_shape_fields">Fields</label>' in form
+        assert '<span class="helptext">The fields each row shows.</span>' in form
+        assert 'type="checkbox" name="compact" value="true" id="id_shape_compact" checked>' in form
+        assert '<option value="warm" selected>Warm</option>' in form
+        assert '<option value="plain">plain</option>' in form
+        search = page[page.index('<form method="get">') :]
+        search = search[: search.index("</form>")]
+        assert '<input type="hidden" name="fields" value="title">' in search
+        assert '<input type="hidden" name="tone" value="warm">' in search
+
+    def test_an_empty_form_offers_one_input_and_nothing_checked(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        spec = shaped(FIELDS, Parameter("compact", "boolean"), Parameter("tone", "string"))
+
+        page = shown(spec, "compact=no", user=ada).content.decode()
+
+        assert '<input type="text" name="fields" value="" id="id_shape_fields">' in page
+        assert 'id="id_shape_compact">' in page
+        assert "selected" not in page
+
+    def test_a_spec_with_no_shapes_renders_no_shape_form(self, ada: Any, notes: list[Note]) -> None:
+        response = shown(listing(), user=ada)
+
+        assert "shape_form" not in response.context_data
+        assert "spec-shapes" not in response.content.decode()
 
 
 class TestTheListPage:

@@ -53,6 +53,7 @@ the form pages. The context holds `view` and `spec`, as every page's does, and:
 | `page` | the kernel's `OutputPage`: `page`, `limit`, `total`, `total_pages`, `has_next`, and `items`, which is `rows` | - |
 | `previous_page_query`, `next_page_query` | the query string of each neighbouring page, where it exists | - |
 | `filter` | the spec's `filter_set`, bound to the query string | the same |
+| `shape_form` | the spec's [shapes](#shapes) as a GET form's inputs, where it declares any | the same |
 | `row_displays` | each row with its `label` or `pairs`, as its Output marks it | the same |
 | `table` | the `table_class` table, where one is set | the same |
 | `errors`, `code` | on a refusal, in place of the rows | the same |
@@ -69,6 +70,18 @@ context dispatch built for the call. So `as_view()` refuses a spec whose
 Output the page cannot display, unless the page is told it needs no
 display: `table_class` set, or `display_rows = False` for a template of the
 project's own.
+
+**A row is named by the field its Output marks `FieldMarking.label()`.** An
+Output marking none is labelled by its first string field a person reads, in
+declared order: one whose audience is `CONTENT`, never a `HANDLE` or a
+`HIDDEN` field. So a spec written for another transport, with no label in
+mind, serves a list page as it stands. The page says so: `manage.py check`
+reports `django_spec_html.W001` for each routed selector page labelling its
+rows that way, naming the view, the spec and the field, and marking a field
+the label, the same one or another, silences it. `as_view()` still refuses an
+Output marking no field and holding no such string field, since nothing on
+it could name a row; one that marks fields but holds no such string field
+shows each row by its `pairs`.
 
 ## Paging
 
@@ -143,6 +156,29 @@ messages in `errors` and no rows.
 The shipped page draws the form's fields with no errors beside them, and
 every message of a refusal in the results, so a page that swaps its results
 under htmx shows them too.
+
+## Shapes
+
+A spec's `shapes` shape what its presenter renders rather than which rows it
+reads, such as the fields each row shows. The page reads each from the query
+string by its name, as it reads the spec's other parameters, coerced by the
+kernel's `coerce_flat`, so `?fields=title` reaches `PresentationContext.shapes`
+and a callable naming `shapes`. A value the shape refuses is the page's
+argument refusal, at 400.
+
+The shipped page renders a second GET form above the results for a spec
+declaring shapes, `shape_form`: one input per shape, labelled by its name and
+helped by its `help`, holding what the query sent. A boolean is a checkbox, a
+scalar with `choices` a select, anything else a text input, one per value an
+array was sent. Every other key the page read, the page and the filters among
+them, rides along as a hidden input, and the filter form carries the shapes
+in turn, so neither form drops what the other set. A spec with no shapes
+renders no such form.
+
+`as_view()` refuses a shape a query string cannot spell, an object or an
+array of anything but scalars; such a spec is served where JSON is, by the
+JSON views or another transport. A list spec's shape named by a paging key is
+refused as any parameter of its is.
 
 ## A key the spec does not declare
 

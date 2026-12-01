@@ -695,12 +695,24 @@ class TestTheSelectorPage:
         assert '<div id="spec-results"><ul>\n<li>Buy milk</li>' in rendered
         assert "<form" not in rendered
 
-    def test_a_row_with_no_label_is_its_fields_escaped(self, ada: Any) -> None:
+    def test_a_row_labelled_by_its_first_string_field_is_escaped(self, ada: Any) -> None:
         Note.objects.create(owner=ada, title="<b>milk</b>")
 
         rendered = body(get(listed(presenter=DataclassPresenter(UnlabelledOut)), ada))
 
-        assert "<dt>title</dt><dd>&lt;b&gt;milk&lt;/b&gt;</dd>" in rendered
+        assert "<li>&lt;b&gt;milk&lt;/b&gt;</li>" in rendered
+
+    def test_a_row_with_no_string_field_is_its_fields(self, ada: Any) -> None:
+        @dataclasses.dataclass
+        class Flags:
+            pk: Annotated[int, FieldMarking.handle()]
+            archived: bool
+
+        Note.objects.create(owner=ada, title="milk")
+
+        rendered = body(get(listed(presenter=DataclassPresenter(Flags)), ada))
+
+        assert "<li><dl><dt>archived</dt><dd>False</dd></dl></li>" in rendered
 
     def test_no_rows_says_nothing_matches(self, ada: Any) -> None:
         assert "<p>Nothing matches.</p>" in body(get(listed(), ada))
