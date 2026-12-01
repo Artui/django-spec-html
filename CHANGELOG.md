@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] — 2026-12-01
+
 ### Added
 - **A selector page renders a spec's shapes as a GET form.** A spec declaring `shapes`
   gets `shape_form` in the context, and the shipped `spec_selector.html` renders it above
@@ -1081,7 +1083,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/Artui/django-spec-html/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Artui/django-spec-html/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Artui/django-spec-html/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Artui/django-spec-html/compare/v0.14.0...v0.15.0
