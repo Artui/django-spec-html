@@ -168,8 +168,8 @@ argument refusal, at 400.
 
 The shipped page renders a second GET form above the results for a spec
 declaring shapes, `shape_form`: one input per shape, labelled by its name and
-helped by its `help`, holding what the query sent, or the shape's default
-when it sent nothing. A boolean is a select of yes and no, so it can be
+helped by its `help`, holding what the query sent; a select shows the
+shape's default when the query sent nothing. A boolean is a select of yes and no, so it can be
 switched off against a true default; a scalar with `choices` is a select too,
 anything else a text input, one per value an array was sent. An array's input
 left empty sends no value: the page drops an array shape's blank values

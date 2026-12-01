@@ -460,7 +460,7 @@ UNLABELLED = listing(presenter=DataclassPresenter(Unlabelled))
 def row_label_warnings(*patterns: Any) -> list[Any]:
     """The ``django_spec_html.W001`` warnings a URLconf of ``patterns`` raises."""
     with override_settings(ROOT_URLCONF=type("Urls", (), {"urlpatterns": list(patterns)})):
-        found = checks.run_checks()
+        found = checks.run_checks(tags=[checks.Tags.urls])
     return [each for each in found if each.id == "django_spec_html.W001"]
 
 

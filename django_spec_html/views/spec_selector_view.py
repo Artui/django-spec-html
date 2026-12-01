@@ -518,7 +518,7 @@ def _shape_form(shapes: Parameters, read: QueryDict) -> dict[str, Any]:
 
 def _default(shape: Parameter) -> str:
     """``shape``'s declared default as a query string spells it, or ``""`` with none."""
-    if shape.default is UNSET or shape.default is None:
+    if shape.default is UNSET:
         return ""
     return str(shape.default).lower() if shape.type == "boolean" else str(shape.default)
 
