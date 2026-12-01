@@ -1744,3 +1744,9 @@ class TestSpecsChosenPerRequest:
         spec = listing()
         Counted.as_view(spec=spec, specs=(spec,), chosen=spec)(signed_in(FACTORY.get("/"), ada))
         assert len(asked) == 1
+
+    def test_a_candidate_answering_no_file_is_checked_for_its_display(self) -> None:
+        filed = one(presenter=TEXT)
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=filed, specs=(filed, one(presenter=None)))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] displays its rows")

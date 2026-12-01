@@ -999,6 +999,12 @@ def test_a_many_file_spec_is_refused_at_as_view() -> None:
         SpecFormSetView.as_view(spec=file_spec(many=True), success_url="/done/")
 
 
+def test_every_candidate_s_file_output_is_checked() -> None:
+    spec = many_spec()
+    with pytest.raises(ImproperlyConfigured, match="is declared many"):
+        SpecFormSetView.as_view(spec=spec, specs=(spec, file_spec(many=True)), success_url="/done/")
+
+
 ROWS = {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "spec-form-set-rows"}
 
 
