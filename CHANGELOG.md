@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-01
+
 ### Added
 - **One route serves one of several specs, chosen per request.** `as_view(specs=(...))`
   names every spec a route may serve, beside `spec`, which stays the default and must be
@@ -1053,7 +1055,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Artui/django-spec-html/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Artui/django-spec-html/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Artui/django-spec-html/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Artui/django-spec-html/compare/v0.13.0...v0.14.0
