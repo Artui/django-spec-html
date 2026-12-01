@@ -410,7 +410,7 @@ class TestPoolSeeds:
         assert query(Seeded.as_view(), ada, "/").status_code == 200
         assert check.tenants == ["seeded"]
 
-    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments"])
+    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments", "served_spec"])
     def test_an_async_hook_is_refused_at_as_view(self, hook: str) -> None:
         # Called without being awaited, it would answer a coroutine.
         async def asynchronous(self: Any, request: Any) -> Any: ...
@@ -818,3 +818,75 @@ class TestACaptureNamedLikeAField:
             f"The route maps the capture {capture} onto id, a Validator field. A field is the "
             "caller's, never a route's: map the capture to a read, or to None to drop it."
         )
+
+
+class ChosenByWhoAsks(SpecView):
+    """Serves ``chosen`` to bob and ``spec`` to anyone else."""
+
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen if self.request.user.username == "bob" else self.spec
+
+
+class Compiled:
+    def __init__(self, spec: Any) -> None:
+        self.spec = spec
+
+    def as_kernel_spec(self) -> Any:
+        return self.spec
+
+
+class TestSpecsChosenPerRequest:
+    def test_served_spec_chooses_one_of_specs_by_who_asks(self, ada: Any) -> None:
+        club, team = titled_spec({"by": "club"}), titled_spec({"by": "team"})
+        view = ChosenByWhoAsks.as_view(spec=club, specs=(club, team), chosen=team)
+        assert body(send(view, "POST", ada, {"title": "x"})) == {"by": "club"}
+        assert body(send(view, "POST", make_user("bob"), {"title": "x"})) == {"by": "team"}
+
+    def test_a_spec_outside_specs_is_refused_when_served(self, ada: Any) -> None:
+        club = titled_spec()
+        view = ChosenByWhoAsks.as_view(spec=club, specs=(club,), chosen=titled_spec())
+        send(view, "POST", ada, {"title": "x"})
+        with pytest.raises(ImproperlyConfigured, match=r"^ChosenByWhoAsks.served_spec\(\) answe"):
+            send(view, "POST", make_user("bob"), {"title": "x"})
+
+    def test_with_no_specs_only_spec_may_be_served(self) -> None:
+        view = ChosenByWhoAsks.as_view(spec=titled_spec(), chosen=titled_spec())
+        with pytest.raises(ImproperlyConfigured, match=r"not among the specs as_view\(\) checked"):
+            send(view, "POST", make_user("bob"), {"title": "x"})
+
+    def test_a_spec_source_is_served_as_declared(self, ada: Any) -> None:
+        source = Compiled(titled_spec({"by": "source"}))
+        view = SpecView.as_view(spec=source, specs=(source,))
+        assert body(send(view, "POST", ada, {"title": "x"})) == {"by": "source"}
+
+    def test_every_candidate_is_checked_at_as_view(self) -> None:
+        spec = titled_spec()
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecView.specs\[1\].as_view\(\) needs"):
+            SpecView.as_view(spec=spec, specs=(spec, "not a spec"))
+
+    def test_every_candidate_shares_the_route_s_captures(self) -> None:
+        spec = note_spec()
+        SpecView.as_view(spec=spec, specs=(spec,), route_kwargs=("pk",))
+        with pytest.raises(ImproperlyConfigured, match=r"^route_kwargs allows pk, which the spec"):
+            SpecView.as_view(spec=spec, specs=(spec, notes_spec()), route_kwargs=("pk",))
+
+    def test_a_candidate_served_on_other_methods_is_refused(self) -> None:
+        spec = titled_spec()
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecView.as_view(spec=spec, specs=(spec, notes_spec()))
+        assert str(refused.value).startswith(
+            "SpecView.specs[1] is served on get, head, where spec is served on post"
+        )
+
+    def test_spec_left_out_of_specs_is_refused(self) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecView.specs does not hold spec"):
+            SpecView.as_view(spec=titled_spec(), specs=(titled_spec(),))
+
+    @pytest.mark.parametrize(
+        "specs", ["club", frozenset({1}), ()], ids=["a string", "not a sequence", "empty"]
+    )
+    def test_specs_must_be_a_non_empty_sequence(self, specs: Any) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecView.specs must be a non-empty"):
+            SpecView.as_view(spec=titled_spec(), specs=specs)

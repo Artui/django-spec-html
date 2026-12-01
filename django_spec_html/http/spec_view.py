@@ -56,6 +56,10 @@ class SpecView(SpecViewBase):
 
     Attributes:
         spec: The operation served. Required.
+        specs: Every operation the route may serve, ``spec`` among them, each
+            checked at ``as_view()`` and served on its methods;
+            ``served_spec()`` chooses one per request. ``None``, the
+            default, serves ``spec`` alone.
         success_status: The status of a success, or ``None`` for the default:
             204 for a service with nothing to present, 200 otherwise.
         unknown_arguments: What becomes of an argument no parameter declares.
@@ -75,9 +79,9 @@ class SpecView(SpecViewBase):
 
     def answer(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """Dispatch the spec for ``request``, the route's kwargs as ``url_kwargs``."""
-        server, pool_seeds = self.served_hooks(request)
+        spec, server, pool_seeds = self.served_hooks(request)
         return dispatch_request(
-            self.served_spec(),
+            spec,
             request,
             url_kwargs=kwargs,
             route_kwargs=self.route_kwargs,

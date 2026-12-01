@@ -176,6 +176,9 @@ class SpecConfirmView(SpecPageBase):
     Attributes:
         spec: The operation served, declaring no Validator. Required, unless
             ``actions`` is set.
+        specs: Every operation the route may serve, ``spec`` among them,
+            each checked at ``as_view()``; ``served_spec()`` chooses one per
+            request. ``None``, the default, serves ``spec`` alone.
         actions: The operations served, by the name of the button that runs
             each, every one declaring no Validator: a non-empty mapping, in
             place of ``spec``. ``None`` by default. Each one's affordances are

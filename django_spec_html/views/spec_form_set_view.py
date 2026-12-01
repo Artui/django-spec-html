@@ -207,6 +207,9 @@ class SpecFormSetView(SpecPageBase):
 
     Attributes:
         spec: The ``many`` operation served. Required.
+        specs: Every operation the route may serve, ``spec`` among them,
+            each checked at ``as_view()``; ``served_spec()`` chooses one per
+            request. ``None``, the default, serves ``spec`` alone.
         form_class: The row form the page renders over a Validator that is
             not a ``FormValidator``, never validated, checked at
             ``as_view()``; ``None``, the default, renders the Validator's.
@@ -405,7 +408,7 @@ class SpecFormSetView(SpecPageBase):
         **context: Any,
     ) -> HttpResponse:
         """The page again, the refusal split onto the forms that posted each row."""
-        spec = self.served_spec()
+        spec = self._checked_spec()
         sent = _sent(form)
         for each in form.forms:
             without_errors(each)

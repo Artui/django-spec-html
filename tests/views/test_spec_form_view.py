@@ -2127,7 +2127,7 @@ class TestThePagesPoolSeeds:
         post(view, ada, {"title": "Hi"}, pk=str(note.pk))
         assert len(asked) == 2
 
-    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments"])
+    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments", "served_spec"])
     def test_an_async_hook_is_refused_at_as_view(self, hook: str) -> None:
         async def asynchronous(self: Any, request: Any) -> Any: ...
 

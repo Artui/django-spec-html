@@ -281,7 +281,7 @@ def test_route_kwargs_are_checked_at_as_view() -> None:
         Mistyped.as_view()
 
 
-@pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments"])
+@pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments", "served_spec"])
 def test_an_async_hook_is_refused_at_as_view(hook: str) -> None:
     # The view is async, its hooks are not: they run in an executor hop.
     async def asynchronous(self: Any, request: Any) -> Any: ...
@@ -335,3 +335,26 @@ async def test_a_capture_named_like_a_field_leaves_the_field_the_body_s(settings
     )
     assert response.status_code == 204
     assert [call["data"] for call in HASHED.service.calls] == [{"id": 7}]
+
+
+async def test_served_spec_queries_off_the_event_loop(ada: Any) -> None:
+    club, team = titled_spec({"by": "club"}), titled_spec({"by": "team"})
+
+    class ChosenByWhoAsks(AsyncSpecView):
+        def served_spec(self) -> Any:
+            owns = Note.objects.filter(owner=self.request.user).exists()
+            return self.spec if owns else team
+
+    view = ChosenByWhoAsks.as_view(spec=club, specs=(club, team))
+    bob = await sync_to_async(make_user)("bob")
+    assert body(await send(view, "POST", ada, {"title": "x"})) == {"by": "club"}
+    assert body(await send(view, "POST", bob, {"title": "x"})) == {"by": "team"}
+
+
+async def test_a_spec_outside_specs_is_refused_when_served(ada: Any) -> None:
+    class Stray(AsyncSpecView):
+        def served_spec(self) -> Any:
+            return titled_spec()
+
+    with pytest.raises(ImproperlyConfigured, match=r"^Stray.served_spec\(\) answered"):
+        await send(Stray.as_view(spec=titled_spec()), "POST", ada, {"title": "x"})

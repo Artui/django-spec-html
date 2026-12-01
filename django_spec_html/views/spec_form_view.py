@@ -459,6 +459,9 @@ class SpecFormView(SpecPageBase):
 
     Attributes:
         spec: The operation served. Required, unless ``actions`` is set.
+        specs: Every operation the route may serve, ``spec`` among them,
+            each checked at ``as_view()``; ``served_spec()`` chooses one per
+            request. ``None``, the default, serves ``spec`` alone.
         form_class: The form the page renders over a Validator that is not a
             ``FormValidator``, never validated, checked at ``as_view()``;
             ``None``, the default, renders the ``FormValidator``'s.
@@ -668,7 +671,7 @@ class SpecFormView(SpecPageBase):
         merged = (
             isinstance(refused, InvalidArguments)
             and self.form_class is None
-            and not self.served_spec().partial
+            and not self._checked_spec().partial
             and target is not UNSET
         )
         if merged:

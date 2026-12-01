@@ -1242,6 +1242,47 @@ it. Each page keeps what its own spec gives it: its form, its target, its
 affordances and its admission. Nothing is shared between the two but the
 URLconf's choice.
 
+### One operation, chosen by who is asking
+
+A club admin and a team admin may run two variants of one operation on one
+route: the club admin's form takes a price, the team admin's does not. Which
+one a request is served is known before anything is posted, from who is
+asking, so neither `actions`, which chooses by the button a post carries, nor
+the URLconf, which sees only the route, can choose it. **`specs` names every
+spec the route may serve, and `served_spec()` chooses one per request:**
+
+```python
+--8<--
+docs/examples/recipes.py:chosen
+--8<--
+```
+
+- **`served_spec()` is the hook**, a plain `def` reading `self.request`, run
+  on GET and on a post alike: the page's admission, its target, its form, its
+  affordances and the dispatch are the chosen spec's. It returns `spec` unless
+  overridden.
+- **`spec` is the default and must be among `specs`.** It is what the page
+  serves where `served_spec()` is not overridden, and the label every refusal
+  of its own names.
+- **Every candidate is checked at `as_view()`** as a page's `spec` is: its
+  Validator, its parameters against the route, the binding, the seeds and the
+  page's own attributes, each refusal naming it, as in
+  `EditBook.specs[1]`. The candidates share the route's captures, its
+  `route_kwargs`, `server_arguments` and `pool_seeds`, so each is checked
+  against the same ones.
+- **A spec outside them is refused when the request is served**, as
+  Django's `ImproperlyConfigured`, a 500: only what `as_view()` checked is
+  ever served. Without `specs` the one candidate is `spec`, and on an
+  `actions` page the actions, so a `served_spec()` override answering any
+  other spec is refused there too.
+
+`as_view()` also refuses `specs` that is not a non-empty list or tuple, `specs`
+that does not hold `spec`, `specs` beside `actions`, and an `async def`
+`served_spec`, which would answer a coroutine. `SpecConfirmView` and
+`SpecFormSetView` take `specs` the same way,
+[`SpecSelectorView`](selectors.md#one-read-chosen-by-who-is-asking) takes it
+for its reads, and [`SpecView`](http.md#the-class-form) for the JSON views.
+
 ## A post that does not commit
 
 A form that refreshes a dependent choice, adds a row or searches posts without

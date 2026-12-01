@@ -1458,3 +1458,60 @@ class TestDisplayed:
             "fields": {"n": 1},
             "pairs": (("n", 1),),
         }
+
+
+class ChosenForm(SpecFormView):
+    """Serves ``chosen`` to bob and ``spec`` to anyone else."""
+
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen if self.request.user.username == "bob" else super().served_spec()
+
+
+def as_bob(data: Any = None) -> Any:
+    raw = FACTORY.get("/") if data is None else FACTORY.post("/", data=data)
+    request = signed_in(raw, make_user("bob"))
+    request._messages = CookieStorage(request)  # ty: ignore[missing-attribute]
+    return request
+
+
+class TestSpecsChosenPerRequest:
+    def test_get_renders_the_spec_chosen_for_who_asks(self, save: ServiceSpec) -> None:
+        team = form_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, team), chosen=team, success_url="/done/")
+        assert view(request_for()).context_data["spec"] is save
+        assert view(as_bob()).context_data["spec"] is team
+
+    def test_a_post_dispatches_the_spec_chosen_for_who_asks(self, save: ServiceSpec) -> None:
+        team = form_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, team), chosen=team, success_url="/done/")
+        assert view(as_bob({"title": "x"})).status_code == 302
+        assert (len(calls(save)), len(calls(team))) == (0, 1)
+
+    def test_a_spec_outside_specs_is_refused_when_served(self, save: ServiceSpec) -> None:
+        view = ChosenForm.as_view(spec=save, specs=(save,), chosen=form_spec(), success_url="/")
+        with pytest.raises(ImproperlyConfigured, match=r"^ChosenForm.served_spec\(\) answered"):
+            view(as_bob())
+
+    def test_an_actions_page_serves_only_its_actions(self, save: ServiceSpec) -> None:
+        view = ChosenForm.as_view(actions={"save": save}, chosen=form_spec(), success_url="/")
+        view(request_for())
+        with pytest.raises(ImproperlyConfigured, match=r"not among the specs as_view\(\) checked"):
+            view(as_bob())
+
+    def test_every_candidate_is_checked_at_as_view(self, save: ServiceSpec) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecFormView.specs\[1\].as_view\(\) n"):
+            SpecFormView.as_view(spec=save, specs=(save, "not a spec"), success_url="/")
+
+    def test_every_candidate_shares_the_route_s_captures(self) -> None:
+        spec = confirm_spec(Parameter("pk", "integer", required=True))
+        SpecConfirmView.as_view(spec=spec, specs=(spec,), route_kwargs=("pk",), success_url="/")
+        with pytest.raises(ImproperlyConfigured, match=r"^route_kwargs allows pk, which the spec"):
+            SpecConfirmView.as_view(
+                spec=spec, specs=(spec, confirm_spec()), route_kwargs=("pk",), success_url="/"
+            )
+
+    def test_specs_beside_actions_is_refused(self, save: ServiceSpec) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecFormView sets both specs and acti"):
+            SpecFormView.as_view(actions={"save": save}, specs=(save,), success_url="/")
