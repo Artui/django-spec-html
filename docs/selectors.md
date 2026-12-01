@@ -76,7 +76,7 @@ Output marking none is labelled by its first string field a person reads, in
 declared order: one whose audience is `CONTENT`, never a `HANDLE` or a
 `HIDDEN` field. So a spec written for another transport, with no label in
 mind, serves a list page as it stands. The page says so: `manage.py check`
-reports `django_spec_html.W001` for each routed selector page labelling its
+reports `django_spec_html.W001`, a `urls` check, for each routed selector page labelling its
 rows that way, naming the view, the spec and the field, and marking a field
 the label, the same one or another, silences it. `as_view()` still refuses an
 Output marking no field and holding no such string field, since nothing on
@@ -168,9 +168,12 @@ argument refusal, at 400.
 
 The shipped page renders a second GET form above the results for a spec
 declaring shapes, `shape_form`: one input per shape, labelled by its name and
-helped by its `help`, holding what the query sent. A boolean is a checkbox, a
-scalar with `choices` a select, anything else a text input, one per value an
-array was sent. Every other key the page read, the page and the filters among
+helped by its `help`, holding what the query sent, or the shape's default
+when it sent nothing. A boolean is a select of yes and no, so it can be
+switched off against a true default; a scalar with `choices` is a select too,
+anything else a text input, one per value an array was sent. An array's input
+left empty sends no value: the page drops an array shape's blank values
+before the spec reads them, as a blank scalar is dropped. Every other key the page read, the page and the filters among
 them, rides along as a hidden input, and the filter form carries the shapes
 in turn, so neither form drops what the other set. A spec with no shapes
 renders no such form.

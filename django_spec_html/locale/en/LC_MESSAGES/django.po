@@ -89,3 +89,9 @@ msgid "The first row is shown."
 msgid_plural "The first %(counter)s rows are shown."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Yes"
+msgstr ""
+
+msgid "No"
+msgstr ""

@@ -32,6 +32,7 @@ from django.views.generic import RedirectView
 from django_service_specs import (
     DEFAULT_PAGE_SIZE,
     DEFAULT_POOL_SEEDS,
+    UNSET,
     ActionUnavailable,
     AdditionalInputRequired,
     Affordance,
@@ -481,6 +482,20 @@ class TestTheRowLabelCheck:
             "it and silence this warning."
         )
 
+    def test_a_project_with_no_urlconf_is_not_checked(self) -> None:
+        with override_settings(ROOT_URLCONF=None):
+            found = checks.run_checks(tags=[checks.Tags.urls])
+
+        assert [each for each in found if each.id == "django_spec_html.W001"] == []
+
+    def test_a_callback_whose_view_class_is_not_a_class_is_passed_over(self) -> None:
+        def odd(request: Any) -> Any:
+            return HttpResponse()
+
+        odd.view_class = "SpecSelectorView"  # ty: ignore[unresolved-attribute]
+
+        assert row_label_warnings(path("odd/", odd)) == []
+
     def test_an_included_page_and_each_of_its_specs_is_warned(self) -> None:
         class Chosen(SpecSelectorView):
             pass
@@ -625,7 +640,7 @@ class TestShapes:
         assert '<input type="text" name="fields" value="archived">' in form
         assert '<label for="id_shape_fields">Fields</label>' in form
         assert '<span class="helptext">The fields each row shows.</span>' in form
-        assert 'type="checkbox" name="compact" value="true" id="id_shape_compact" checked>' in form
+        assert '<option value="true" selected>Yes</option><option value="false">No</option>' in form
         assert '<option value="warm" selected>Warm</option>' in form
         assert '<option value="plain">plain</option>' in form
         search = page[page.index('<form method="get">') :]
@@ -633,16 +648,70 @@ class TestShapes:
         assert '<input type="hidden" name="fields" value="title">' in search
         assert '<input type="hidden" name="tone" value="warm">' in search
 
-    def test_an_empty_form_offers_one_input_and_nothing_checked(
+    def test_an_empty_form_offers_one_input_and_nothing_chosen(
         self, ada: Any, notes: list[Note]
     ) -> None:
-        spec = shaped(FIELDS, Parameter("compact", "boolean"), Parameter("tone", "string"))
+        spec = shaped(
+            FIELDS,
+            Parameter("compact", "boolean"),
+            Parameter("tone", "string"),
+            Parameter("tags", "array", items="string", choices=("a", "b")),
+        )
 
-        page = shown(spec, "compact=no", user=ada).content.decode()
+        page = shown(spec, user=ada).content.decode()
 
         assert '<input type="text" name="fields" value="" id="id_shape_fields">' in page
-        assert 'id="id_shape_compact">' in page
+        assert '<input type="text" name="tags" value="" id="id_shape_tags">' in page
+        assert '<select name="compact" id="id_shape_compact">' in page
         assert "selected" not in page
+
+    @pytest.mark.parametrize(
+        ("query", "default", "chosen"),
+        [
+            pytest.param("compact=1", UNSET, "true", id="sent 1"),
+            pytest.param("compact=0", True, "false", id="sent 0 over a default"),
+            pytest.param("", True, "true", id="a true default"),
+            pytest.param("", False, "false", id="a false default"),
+        ],
+    )
+    def test_a_boolean_shows_what_is_in_effect(
+        self, ada: Any, notes: list[Note], query: str, default: Any, chosen: str
+    ) -> None:
+        spec = shaped(Parameter("compact", "boolean", default=default))
+
+        page = shown(spec, query, user=ada).content.decode()
+
+        assert f'<option value="{chosen}" selected>' in page
+
+    def test_a_choice_shows_its_default_when_nothing_was_sent(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        spec = shaped(Parameter("tone", "string", choices=("plain", "warm"), default="warm"))
+
+        page = shown(spec, user=ada).content.decode()
+
+        assert '<option value="warm" selected>warm</option>' in page
+
+    def test_the_form_sent_as_it_renders_reaches_the_selector_as_meant(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        seen: list[Any] = []
+
+        def notes_shaped(*, user: Any, shapes: Any) -> Any:
+            seen.append(dict(shapes))
+            return notes_of(user=user)
+
+        spec = shaped(
+            FIELDS, Parameter("compact", "boolean"), selector=notes_shaped, filter_set=TitleFilters
+        )
+
+        shown(spec, "fields=&compact=false&title=", user=ada)
+        shown(spec, "fields=&fields=title", user=ada)
+
+        assert seen == [{"compact": False}, {"fields": ["title"]}]
+        page = shown(spec, "fields=", user=ada).content.decode()
+        search = page[page.index('<form method="get">') :]
+        assert 'name="fields"' not in search[: search.index("</form>")]
 
     def test_a_spec_with_no_shapes_renders_no_shape_form(self, ada: Any, notes: list[Note]) -> None:
         response = shown(listing(), user=ada)

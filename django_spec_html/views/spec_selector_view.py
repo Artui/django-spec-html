@@ -6,6 +6,7 @@ import inspect
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, cast
 
+from django.conf import settings
 from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponseBase, QueryDict
@@ -13,7 +14,9 @@ from django.urls import URLResolver, get_resolver
 from django.utils.decorators import classonlymethod
 from django.utils.functional import cached_property
 from django.utils.text import capfirst
+from django.utils.translation import gettext
 from django_service_specs import (
+    UNSET,
     DispatchError,
     DispatchResult,
     OutputPage,
@@ -315,6 +318,7 @@ class SpecSelectorView(SpecRequestBase):
         listing = spec.kind is SelectorKind.LIST
         read = self._query(request)
         query, page, limit = self._paging(read) if listing else (read, None, None)
+        query = _without_blank_shapes(spec.shapes, query)
         context: dict[str, Any] = {"request": _reading(request, read)}
         if spec.shapes:
             context["shape_form"] = _shape_form(spec.shapes, read)
@@ -479,6 +483,7 @@ class SpecSelectorView(SpecRequestBase):
 
 
 _NOT_FLAT = frozenset({"array", "object"})
+_BOOLEAN_SPELLINGS = {"true": "true", "1": "true", "false": "false", "0": "false"}
 
 
 def _shape_form(shapes: Parameters, read: QueryDict) -> dict[str, Any]:
@@ -494,18 +499,45 @@ def _shape_form(shapes: Parameters, read: QueryDict) -> dict[str, Any]:
             "kind": "text",
         }
         if shape.type == "boolean":
-            field["kind"] = "checkbox"
-            field["checked"] = bool(sent) and sent[-1].lower() in ("true", "1")
+            field["kind"] = "select"
+            field["choices"] = [("true", gettext("Yes")), ("false", gettext("No"))]
+            spelled = sent[-1].lower() if sent else _default(shape)
+            field["values"] = [_BOOLEAN_SPELLINGS.get(spelled, "")]
         elif shape.choices is not None and shape.type != "array":
             field["kind"] = "select"
             field["choices"] = [
                 (str(value), str(dict(shape.choice_labels or ()).get(value, value)))
                 for value in shape.choices
             ]
+            field["values"] = sent or [_default(shape)]
         fields.append(field)
     names = shapes.names()
     kept = [(key, value) for key, values in read.lists() if key not in names for value in values]
     return {"fields": fields, "kept": kept}
+
+
+def _default(shape: Parameter) -> str:
+    """``shape``'s declared default as a query string spells it, or ``""`` with none."""
+    if shape.default is UNSET or shape.default is None:
+        return ""
+    return str(shape.default).lower() if shape.type == "boolean" else str(shape.default)
+
+
+def _without_blank_shapes(shapes: Parameters, query: QueryDict) -> QueryDict:
+    """``query`` with an array shape's blank values dropped: an input left empty sends none."""
+    blank = [
+        shape.name for shape in shapes if shape.type == "array" and "" in query.getlist(shape.name)
+    ]
+    if not blank:
+        return query
+    kept = query.copy()
+    for name in blank:
+        values = [value for value in kept.getlist(name) if value != ""]
+        if values:
+            kept.setlist(name, values)
+        else:
+            del kept[name]
+    return kept
 
 
 def _attributes(cls: type[SpecSelectorView]) -> dict[str, Any]:
@@ -576,10 +608,12 @@ def _spelled(shape: Parameter) -> str:
     )
 
 
-@checks.register
+@checks.register(checks.Tags.urls)
 def _check_row_labels(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckMessage]:
     """``django_spec_html.W001`` for each routed selector page labelling its rows by a fallback."""
     found: list[checks.CheckMessage] = []
+    if not getattr(settings, "ROOT_URLCONF", None):
+        return found
     for callback in _routed(get_resolver().url_patterns):
         view_class = getattr(callback, "view_class", None)
         if not (isinstance(view_class, type) and issubclass(view_class, SpecSelectorView)):
