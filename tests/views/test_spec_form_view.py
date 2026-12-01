@@ -63,6 +63,7 @@ from django_service_specs import (
     ServiceSpec,
     ServiceValidationError,
     UnknownArguments,
+    UntypedProviderWarning,
     ValidationContext,
     Validator,
     string_lengths,
@@ -5098,7 +5099,8 @@ class TestAsViewRefuses:
         assert spec.service.calls[0]["data"] == Catalogued(title="Dune", isbn="x")
 
     def test_a_required_read_an_untyped_kwargs_provider_fills_passes(self, ada: Any) -> None:
-        spec = form_class_book_spec(reads=REQUIRED_SHELF, kwargs=untyped_shelf)
+        with pytest.warns(UntypedProviderWarning):
+            spec = form_class_book_spec(reads=REQUIRED_SHELF, kwargs=untyped_shelf)
         view = page(spec, TitleForm, route_kwargs=())
         response = form_class_post(view, ada, {"title": "Dune"})
         assert (response.status_code, response["Location"]) == (302, "/done/")

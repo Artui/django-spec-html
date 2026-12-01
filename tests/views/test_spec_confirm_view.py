@@ -40,6 +40,7 @@ from django_service_specs import (
     ServiceSpec,
     ServiceValidationError,
     UnsetType,
+    UntypedProviderWarning,
 )
 
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
@@ -260,7 +261,8 @@ class TestARequiredParameterIsSupplied:
         confirm_view(self.spec(Parameter("owner_name", "string", required=True), kwargs=scope))
 
     def test_an_untyped_provider_supplies_every_read_it_reaches(self) -> None:
-        spec = self.spec(Parameter("owner_name", "string", required=True), kwargs=dict)
+        with pytest.warns(UntypedProviderWarning):
+            spec = self.spec(Parameter("owner_name", "string", required=True), kwargs=dict)
         confirm_view(spec)
 
     def test_a_read_a_provider_requires_itself_is_demanded(self) -> None:
