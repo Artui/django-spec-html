@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Requires django-service-specs 0.39.0**, for `spoken_choices`.
+
+### Fixed
+- **A page speaks a choice as its display again on django-service-specs 0.39.0.** From that
+  release the kernel's `project_payload` keeps a choice's stored value, which an agent sends
+  back, so a fresh install's `target_display` and the selector page's rows showed
+  `published` where they showed "Published". `displayed()` now hands the projected row to
+  the kernel's `spoken_choices`, at every depth, before it drops the `HANDLE` fields.
+
 ## [0.16.0] — 2026-11-24
 
 ### Changed

@@ -24,8 +24,10 @@ from django.urls import path
 from django.utils.translation import gettext_lazy
 from django_service_specs import (
     Affordance,
+    AudienceProjection,
     DataclassPresenter,
     DispatchResult,
+    FieldAudience,
     FieldMarking,
     FilePresenter,
     FormValidator,
@@ -41,7 +43,7 @@ from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
 from django_spec_html.views.spec_selector_view import SpecSelectorView
-from django_spec_html.views.utils import Served, SpecPageBase
+from django_spec_html.views.utils import Served, SpecPageBase, displayed
 from tests.dispatch.utils import (
     OPEN,
     PK,
@@ -1428,3 +1430,31 @@ class TestCheckedAtAsView:
     @pytest.mark.parametrize("timing", ["swap", "settle"])
     def test_a_refresh_takes_any_timing(self, timing: str) -> None:
         trigger_page(success_refresh=True, success_trigger_timing=timing).as_view(spec=save_spec())
+
+
+class TestDisplayed:
+    STATUS = {"published": "Published"}
+
+    def test_a_choice_is_spoken_as_its_display_at_every_depth(self) -> None:
+        projection = AudienceProjection(
+            fields={"title": FieldMarking.label()},
+            label="title",
+            choice_labels={"status": self.STATUS},
+            nested={"shelf": AudienceProjection(choice_labels={"status": self.STATUS})},
+        )
+        row = {"title": "Dune", "status": "published", "shelf": {"status": "published"}}
+        assert displayed(row, projection)["fields"] == {
+            "title": "Dune",
+            "status": "Published",
+            "shelf": {"status": "Published"},
+        }
+
+    def test_a_handle_naming_a_choice_is_dropped_not_spoken(self) -> None:
+        projection = AudienceProjection(
+            fields={"status": FieldMarking(audience=FieldAudience.HANDLE)},
+            choice_labels={"status": self.STATUS},
+        )
+        assert displayed({"status": "published", "n": 1}, projection) == {
+            "fields": {"n": 1},
+            "pairs": (("n", 1),),
+        }

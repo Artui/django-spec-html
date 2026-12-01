@@ -340,7 +340,8 @@ class SpecFormView(SpecPageBase):
     presents its target only where it says the Output describes it. On, the
     target is presented through the spec's presenter - its own, or its output
     selector's - with the context dispatch hands it, projected by the kernel's
-    ``project_payload``, and with every ``HANDLE`` dropped as well as every
+    ``project_payload``, each choice spoken as its display by ``spoken_choices``,
+    and with every ``HANDLE`` dropped as well as every
     ``HIDDEN`` one. A row's is a dict of its ``fields``, with ``label``, the
     value of the field marked ``LABEL``, beside them where there is one, and
     ``pairs``, the same fields as name and value in order, for a template to

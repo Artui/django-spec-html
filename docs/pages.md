@@ -490,8 +490,10 @@ presenter. On:
 - the target is presented through that presenter, handed the context
   dispatch hands it: the principal, the target, the request's one call
   context, and the call's seeds as `ambient`;
-- then projected by the kernel's `project_payload`: a `HIDDEN` field is
-  dropped, and a choice is spoken as its display;
+- then projected by the kernel's `project_payload`, which drops a `HIDDEN`
+  field and keeps a choice's stored value, as an agent reads it;
+- then handed to the kernel's `spoken_choices`, so a choice is spoken as its
+  display, "Published" rather than `published`, at any depth;
 - and every `HANDLE` is dropped as well, at any depth. An agent keeps a handle
   to pass to another tool, and a person is never shown one.
 

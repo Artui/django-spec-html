@@ -91,6 +91,7 @@ from django_service_specs import (
     resolve_target,
     row_affordance_answers,
     seeded_pool,
+    spoken_choices,
     unmet_operation_affordance,
 )
 
@@ -1116,7 +1117,8 @@ def check_display(
 
 def displayed(presented: Any, projection: AudienceProjection) -> dict[str, Any]:
     """One presented row as a person reads it: its ``fields``, ``pairs`` and ``label``."""
-    fields = _without_handles(project_payload(presented, projection), projection)
+    spoken = spoken_choices(project_payload(presented, projection), projection)
+    fields = _without_handles(spoken, projection)
     shown: dict[str, Any] = {"fields": fields, "pairs": tuple(fields.items())}
     if projection.label in fields:
         return {"label": fields[projection.label], **shown}
