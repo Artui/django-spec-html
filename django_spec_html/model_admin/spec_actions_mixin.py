@@ -48,8 +48,10 @@ _OWNED: Final = frozenset(
         "fragment_template_name",
         "get_server_arguments",
         "route_kwargs",
+        "served_spec",
         "server_arguments",
         "spec",
+        "specs",
         "success_url",
         "template_name",
     }

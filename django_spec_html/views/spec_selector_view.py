@@ -9,6 +9,7 @@ from typing import Any, cast
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponseBase, QueryDict
 from django.utils.decorators import classonlymethod
+from django.utils.functional import cached_property
 from django_service_specs import (
     DispatchError,
     DispatchResult,
@@ -291,7 +292,7 @@ class SpecSelectorView(SpecRequestBase):
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """The page: the spec's rows, or the refusal of the query that asked for them."""
-        spec = self._checked_spec()
+        spec = self._checked_spec
         served = self._served(request)
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         if self.route_refusal_404:
@@ -396,7 +397,7 @@ class SpecSelectorView(SpecRequestBase):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Django's context - ``view``, and ``extra_context`` - with the ``spec`` served."""
-        kwargs.setdefault("spec", self._checked_spec())
+        kwargs.setdefault("spec", self._checked_spec)
         return super().get_context_data(**kwargs)
 
     def served_spec(self) -> SelectorSpec:
@@ -408,8 +409,9 @@ class SpecSelectorView(SpecRequestBase):
         """
         return cast("SelectorSpec", kernel_spec(cast("SelectorSpec | SpecSource", self.spec)))
 
+    @cached_property
     def _checked_spec(self) -> SelectorSpec:
-        """``served_spec()``, compiled, refused unless it is ``spec`` or one of ``specs``."""
+        """``served_spec()``, asked once per request, compiled, refused unless it was checked."""
         candidates = (self.spec,) if self.specs is None else self.specs
         served = checked_spec(type(self).__name__, self.served_spec(), candidates)
         return cast("SelectorSpec", kernel_spec(served))

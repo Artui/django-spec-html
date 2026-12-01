@@ -1711,3 +1711,36 @@ class TestSpecsChosenPerRequest:
         spec = listing()
         with pytest.raises(ImproperlyConfigured, match=r"^SpecSelectorView.specs\[1\] displays"):
             SpecSelectorView.as_view(spec=spec, specs=(spec, listing(presenter=None)))
+
+    def test_every_candidate_s_paging_is_checked(self) -> None:
+        spec = listing()
+        paged = listing(reads=Parameters.of(Parameter("page", "integer")))
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=spec, specs=(spec, paged))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] pages by page, which")
+
+    def test_every_candidate_s_table_ordering_is_checked(self) -> None:
+        spec = listing(filter_set=Ordered)
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(
+                spec=spec, specs=(spec, listing()), table_class=object, table_order_by_field="o"
+            )
+        assert str(refused.value).startswith("SpecSelectorView.specs[1].table_order_by_field ")
+
+    def test_every_candidate_s_display_is_checked(self) -> None:
+        spec = listing()
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=spec, specs=(spec, listing(presenter=None)))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] displays its rows")
+
+    def test_served_spec_is_asked_once_per_request(self, ada: Any) -> None:
+        asked: list[str] = []
+
+        class Counted(ChosenSelector):
+            def served_spec(self) -> Any:
+                asked.append(self.request.method)
+                return super().served_spec()
+
+        spec = listing()
+        Counted.as_view(spec=spec, specs=(spec,), chosen=spec)(signed_in(FACTORY.get("/"), ada))
+        assert len(asked) == 1

@@ -5397,3 +5397,32 @@ def test_a_field_a_registry_declares_a_string_posts_its_spelling(ada: Any) -> No
     response = post(form_view(spec), ada, {"id": "k7"})
     assert (response.status_code, response.url) == (302, "/done/")
     assert received(spec) == {"id": 7}
+
+
+class Chosen(SpecFormView):
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen
+
+
+class TestSpecsChosenPerRequest:
+    def test_every_candidate_s_output_is_checked(self) -> None:
+        spec = row_spec(presenter=DataclassPresenter(NoteOut))
+        with pytest.raises(ImproperlyConfigured) as refused:
+            shown_view(spec, specs=(spec, row_spec()))
+        assert str(refused.value).startswith(
+            "SpecFormView.specs[1] displays its target through its spec's Output"
+        )
+
+    def test_a_refusal_is_placed_by_the_chosen_spec_s_partial(self, ada: Any) -> None:
+        whole, partial = entry_spec(), entry_spec(partial=True)
+        view = Chosen.as_view(
+            spec=whole,
+            specs=(whole, partial),
+            chosen=partial,
+            template_name=TEMPLATE,
+            success_url="/",
+        )
+        response = post(view, ada, {"title": "", "count": "x"})
+        assert (response.status_code, refused(response)) == (400, {"count": [WHOLE]})

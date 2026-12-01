@@ -890,3 +890,11 @@ class TestSpecsChosenPerRequest:
     def test_specs_must_be_a_non_empty_sequence(self, specs: Any) -> None:
         with pytest.raises(ImproperlyConfigured, match=r"^SpecView.specs must be a non-empty"):
             SpecView.as_view(spec=titled_spec(), specs=specs)
+
+    def test_every_candidate_s_file_output_is_checked(self) -> None:
+        reads = Parameters.of(Parameter("q", "string"))
+        plain = SelectorSpec(kind=SelectorKind.LIST, selector=notes_of, reads=reads)
+        filed = SelectorSpec(kind=SelectorKind.LIST, selector=notes_of, presenter=TEXT, reads=reads)
+        SpecView.as_view(spec=plain, specs=(plain,))
+        with pytest.raises(ImproperlyConfigured, match="presents a list of rows"):
+            SpecView.as_view(spec=plain, specs=(plain, filed))

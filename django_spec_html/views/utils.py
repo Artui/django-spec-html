@@ -581,12 +581,20 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         return actions[self.action_name or next(iter(actions))]
 
     def _checked_spec(self) -> ServiceSpec:
-        """``served_spec()``, refused unless it is ``spec``, one of ``specs``, or an action."""
+        """``served_spec()``, asked once per request and action, refused unless it was checked."""
+        chosen = self.__dict__.get("_served_choice")
+        if chosen is not None and chosen[0] == self.action_name:
+            return chosen[1]
+        label = type(self).__name__
         if self.actions is not None:
-            candidates: Iterable[ServiceSpec | None] = self.actions.values()
+            served = checked_spec(
+                label, self.served_spec(), self.actions.values(), remedy="actions"
+            )
         else:
             candidates = (self.spec,) if self.specs is None else self.specs
-        return checked_spec(type(self).__name__, self.served_spec(), candidates)
+            served = checked_spec(label, self.served_spec(), candidates)
+        self._served_choice = (self.action_name, served)
+        return served
 
     @classmethod
     def _check_actions(cls, label: str, actions: Mapping[str, ServiceSpec]) -> None:

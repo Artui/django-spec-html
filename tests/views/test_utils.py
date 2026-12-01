@@ -1497,8 +1497,43 @@ class TestSpecsChosenPerRequest:
     def test_an_actions_page_serves_only_its_actions(self, save: ServiceSpec) -> None:
         view = ChosenForm.as_view(actions={"save": save}, chosen=form_spec(), success_url="/")
         view(request_for())
-        with pytest.raises(ImproperlyConfigured, match=r"not among the specs as_view\(\) checked"):
+        with pytest.raises(ImproperlyConfigured) as raised:
             view(as_bob())
+        assert str(raised.value) == (
+            "ChosenForm.served_spec() answered a ServiceSpec that is not among the specs "
+            "as_view() checked: name it in actions."
+        )
+
+    def test_a_file_answer_is_read_off_the_chosen_spec(self, save: ServiceSpec) -> None:
+        filed = file_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, filed), chosen=filed, success_url="/")
+        assert "presents_file" not in view(request_for()).context_data
+        assert view(as_bob()).context_data["presents_file"] is True
+
+    @pytest.mark.parametrize("data", [None, {}], ids=["get", "refused-post"])
+    def test_served_spec_is_asked_once_per_request(self, save: ServiceSpec, data: Any) -> None:
+        asked: list[str] = []
+
+        class Counted(ChosenForm):
+            def served_spec(self) -> Any:
+                asked.append(self.request.method)
+                return super().served_spec()
+
+        view = Counted.as_view(spec=save, specs=(save,), chosen=save, success_url="/")
+        view(as_bob(data))
+        assert len(asked) == 1
+
+    def test_an_actions_post_asks_again_once_the_action_is_known(self) -> None:
+        save, publish = form_spec(), form_spec()
+
+        class Peeks(SpecFormView):
+            def commits(self, request: Any) -> bool:
+                self.get_context_data()
+                return super().commits(request)
+
+        view = Peeks.as_view(actions={"save": save, "publish": publish}, success_url="/")
+        assert view(as_bob({"title": "x", "publish": ""})).status_code == 302
+        assert (len(calls(save)), len(calls(publish))) == (0, 1)
 
     def test_every_candidate_is_checked_at_as_view(self, save: ServiceSpec) -> None:
         with pytest.raises(ImproperlyConfigured, match=r"^SpecFormView.specs\[1\].as_view\(\) n"):

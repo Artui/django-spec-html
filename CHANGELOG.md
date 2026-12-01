@@ -25,8 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was the only way to serve several specs on one route, and nothing checked what it
   answered. It is now refused when the request is served, as `ImproperlyConfigured`,
   unless it answers `spec`, one of `specs` or, on an actions page, one of `actions`: name
-  every spec it may answer in `specs`. `as_view()` also refuses an `async def`
-  `served_spec`, which would answer a coroutine.
+  every spec it may answer in `specs`, or in `actions` on an actions page. A copy such as
+  `dataclasses.replace(spec, ...)` is another spec, so it is refused too. `served_spec()`
+  is asked once per request, and `as_view()` refuses an `async def` `served_spec`, which
+  would answer a coroutine. A `SpecAction`'s `page_kwargs` refuses `specs` and
+  `served_spec`, which the admin answers for.
 
 ### Fixed
 - **A page speaks a choice as its display again on django-service-specs 0.39.0.** From that

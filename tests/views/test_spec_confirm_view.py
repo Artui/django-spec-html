@@ -1151,3 +1151,24 @@ class TestAsViewChecksTheNames:
     def test_anything_but_a_tuple_of_names_is_refused(self, posted: Any) -> None:
         with pytest.raises(ImproperlyConfigured, match=r"must be a tuple of parameter names"):
             Ticked.as_view(spec=bulk_spec(IDS), posted_arguments=posted)
+
+
+class Chosen(SpecConfirmView):
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen
+
+
+def test_a_post_dispatches_the_spec_served_spec_chooses(ada: Any, note: Note) -> None:
+    club, team = archive_spec(), archive_spec()
+    view = Chosen.as_view(
+        spec=club,
+        specs=(club, team),
+        chosen=team,
+        template_name=PAGE,
+        success_url="/done/",
+        route_kwargs=("pk",),
+    )
+    assert post(view, ada, pk=note.pk).status_code == 302
+    assert (len(calls(club)), len(calls(team))) == (0, 1)

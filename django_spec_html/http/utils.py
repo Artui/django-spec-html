@@ -226,13 +226,15 @@ def spec_candidates(label: str, spec: Any, specs: Any) -> list[tuple[str, Any]]:
     ]
 
 
-def checked_spec(label: str, served: Any, candidates: Iterable[Any]) -> Any:
+def checked_spec(
+    label: str, served: Any, candidates: Iterable[Any], *, remedy: str = "specs, beside spec"
+) -> Any:
     """``served``, what ``served_spec()`` answered, refused unless ``as_view()`` checked it."""
     if any(served is each or served is kernel_spec(each) for each in candidates):
         return served
     raise ImproperlyConfigured(
         f"{label}.served_spec() answered a {type(served).__name__} that is not among the "
-        "specs as_view() checked: name it in specs, beside spec."
+        f"specs as_view() checked: name it in {remedy}."
     )
 
 
