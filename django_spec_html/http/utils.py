@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 import io
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Final, cast
 
 from django.core.exceptions import ImproperlyConfigured
@@ -207,10 +207,42 @@ def answered_methods(spec: Any, methods: Sequence[str] | None, *, label: str) ->
     return tuple(method for method in ANSWERABLE if method in named)
 
 
+def spec_candidates(label: str, spec: Any, specs: Any) -> list[tuple[str, Any]]:
+    """Each spec a view may serve, as its refusals name it: ``spec``, then the rest of ``specs``."""
+    if specs is None:
+        return [(label, spec)]
+    if isinstance(specs, str) or not isinstance(specs, Sequence) or not specs:
+        raise ImproperlyConfigured(
+            f"{label}.specs must be a non-empty tuple of the specs a request may be served, "
+            f"spec among them; got {specs!r}."
+        )
+    if not any(each is spec for each in specs):
+        raise ImproperlyConfigured(
+            f"{label}.specs does not hold spec, which is served unless served_spec() chooses "
+            "another of specs: name spec among them."
+        )
+    return [(label, spec)] + [
+        (f"{label}.specs[{index}]", each) for index, each in enumerate(specs) if each is not spec
+    ]
+
+
+def checked_spec(
+    label: str, served: Any, candidates: Iterable[Any], *, remedy: str = "specs, beside spec"
+) -> Any:
+    """``served``, what ``served_spec()`` answered, refused unless ``as_view()`` checked it."""
+    if any(served is each or served is kernel_spec(each) for each in candidates):
+        return served
+    raise ImproperlyConfigured(
+        f"{label}.served_spec() answered a {type(served).__name__} that is not among the "
+        f"specs as_view() checked: name it in {remedy}."
+    )
+
+
 class SpecViewBase(View):
     """What ``SpecView`` and ``AsyncSpecView`` share: attributes, hooks and served methods."""
 
     spec: ServiceSpec | SelectorSpec | SpecSource | None = None
+    specs: Sequence[ServiceSpec | SelectorSpec | SpecSource] | None = None
     success_status: int | None = None
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS
@@ -222,15 +254,25 @@ class SpecViewBase(View):
     def as_view(cls, **initkwargs: Any) -> Callable[..., HttpResponseBase]:
         """Django's ``as_view``, then the configuration checked, once, for every request."""
         view = super().as_view(**initkwargs)
+        label = cls.__name__
         spec = initkwargs.get("spec", cls.spec)
-        answered_methods(spec, initkwargs.get("methods", cls.methods), label=cls.__name__)
-        file_output(spec)
-        check_request_hooks(
-            cls,
-            initkwargs,
-            spec,
-            remedy=" AsyncSpecView runs it off the event loop, in an executor hop.",
-        )
+        methods = initkwargs.get("methods", cls.methods)
+        answered = answered_methods(spec, methods, label=label)
+        for named, each in spec_candidates(label, spec, initkwargs.get("specs", cls.specs)):
+            served_on = answered_methods(each, methods, label=named)
+            if served_on != answered:
+                raise ImproperlyConfigured(
+                    f"{named} is served on {', '.join(served_on)}, where spec is served on "
+                    f"{', '.join(answered)}: one route answers one set of methods, so give "
+                    "every candidate the same kind, or name methods."
+                )
+            file_output(each)
+            check_request_hooks(
+                cls,
+                initkwargs,
+                each,
+                remedy=" AsyncSpecView runs it off the event loop, in an executor hop.",
+            )
         return view
 
     def setup(self, request: HttpRequest, *args: Any, **kwargs: Any) -> None:
@@ -240,8 +282,13 @@ class SpecViewBase(View):
         self.http_method_names = [*methods, "options"]
 
     def served_spec(self) -> ServiceSpec | SelectorSpec | SpecSource:
-        """``spec``, which ``as_view`` refused to build a view without."""
+        """The spec this request is served: ``spec``, or one of ``specs`` an override chooses."""
         return cast("ServiceSpec | SelectorSpec | SpecSource", self.spec)
+
+    def _checked_spec(self) -> ServiceSpec | SelectorSpec | SpecSource:
+        """``served_spec()``, refused unless it is ``spec`` or one of ``specs``."""
+        candidates = (self.spec,) if self.specs is None else self.specs
+        return checked_spec(type(self).__name__, self.served_spec(), candidates)
 
     def get_pool_seeds(self, request: HttpRequest) -> PoolSeeds:
         """The seeds this request's call is resolved with: ``pool_seeds`` unless overridden."""
@@ -257,13 +304,15 @@ class SpecViewBase(View):
             type(self).__name__, self.get_server_arguments(request), self.server_arguments
         )
 
-    def served_hooks(self, request: HttpRequest) -> tuple[ServerArguments | None, PoolSeeds]:
-        """What both hooks answer for ``request``, refused where the seeds meet the binding."""
+    def served_hooks(
+        self, request: HttpRequest
+    ) -> tuple[ServiceSpec | SelectorSpec | SpecSource, ServerArguments | None, PoolSeeds]:
+        """What every request hook answers for ``request``, each checked as ``as_view()`` was."""
         served = self.served_server_arguments(request)
         seeds = checked_seeds(
             type(self).__name__, self.get_pool_seeds(request), self.pool_seeds, served
         )
-        return served, seeds
+        return self._checked_spec(), served, seeds
 
 
 def check_request_hooks(
@@ -275,7 +324,7 @@ def check_request_hooks(
 ) -> None:
     """Refuse, at URLconf import, a view whose request hooks could not serve a request."""
     label = view_class.__name__
-    for hook in ("get_pool_seeds", "get_server_arguments"):
+    for hook in ("get_pool_seeds", "get_server_arguments", "served_spec"):
         if inspect.iscoroutinefunction(_configured(view_class, initkwargs, hook)):
             raise ImproperlyConfigured(
                 f"{label}.{hook} is async, and the view calls it without awaiting it, so "

@@ -340,7 +340,8 @@ class SpecFormView(SpecPageBase):
     presents its target only where it says the Output describes it. On, the
     target is presented through the spec's presenter - its own, or its output
     selector's - with the context dispatch hands it, projected by the kernel's
-    ``project_payload``, and with every ``HANDLE`` dropped as well as every
+    ``project_payload``, each choice spoken as its display by ``spoken_choices``,
+    and with every ``HANDLE`` dropped as well as every
     ``HIDDEN`` one. A row's is a dict of its ``fields``, with ``label``, the
     value of the field marked ``LABEL``, beside them where there is one, and
     ``pairs``, the same fields as name and value in order, for a template to
@@ -458,6 +459,9 @@ class SpecFormView(SpecPageBase):
 
     Attributes:
         spec: The operation served. Required, unless ``actions`` is set.
+        specs: Every operation the route may serve, ``spec`` among them,
+            each checked at ``as_view()``; ``served_spec()`` chooses one per
+            request. ``None``, the default, serves ``spec`` alone.
         form_class: The form the page renders over a Validator that is not a
             ``FormValidator``, never validated, checked at ``as_view()``;
             ``None``, the default, renders the ``FormValidator``'s.
@@ -667,7 +671,7 @@ class SpecFormView(SpecPageBase):
         merged = (
             isinstance(refused, InvalidArguments)
             and self.form_class is None
-            and not self.served_spec().partial
+            and not self._checked_spec().partial
             and target is not UNSET
         )
         if merged:

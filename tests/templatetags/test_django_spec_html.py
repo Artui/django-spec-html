@@ -19,6 +19,7 @@ from django_service_specs import (
     SelectorSpec,
     ServiceSpec,
     SpecRegistry,
+    UntypedProviderWarning,
 )
 
 from django_spec_html.templatetags import django_spec_html
@@ -400,9 +401,10 @@ def _fills_any_read() -> dict[str, Any]:
 
 
 def test_a_route_its_empty_required_reads_cannot_fill_raises_saying_so() -> None:
-    target = SelectorSpec(
-        kind=SelectorKind.RETRIEVE, selector=note_by_pk, reads=PK, kwargs=_fills_any_read
-    )
+    with pytest.warns(UntypedProviderWarning):
+        target = SelectorSpec(
+            kind=SelectorKind.RETRIEVE, selector=note_by_pk, reads=PK, kwargs=_fills_any_read
+        )
     spec = RENAME_NOTE.derive(instance_selector_spec=target)
     row = answered(
         LINKED.derive(affordances={"rename": spec}),

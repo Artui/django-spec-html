@@ -40,6 +40,8 @@ dependencies = [
     # kernel's specs, so this package cannot support a Django the kernel does
     # not.
     "django>=4.2",
+    # The page needs 0.39.0: ``spoken_choices`` gives back a choice's display,
+    # which ``project_payload`` keeps as its stored value from that release.
     # The page's form check needs 0.38.0: ``constraints_not_held`` compares a
     # form's choices and string lengths with the spec's, from the kernel's root.
     # The route needs 0.36.0: ``route_captures`` splits a capture named like a
@@ -90,7 +92,7 @@ dependencies = [
     # the kernel's root also exported its own copy of the ten JSON names, so
     # one process held two ``SpecView`` classes. Every other name the moved
     # code reads at the kernel's root is public from 0.10.0.
-    "django-service-specs>=0.38.0",
+    "django-service-specs>=0.39.0",
 ]
 
 [project.urls]
@@ -201,7 +203,7 @@ skip-magic-trailing-comma = false
 root = ["./django_spec_html"]
 
 [tool.bumpversion]
-current_version = "0.16.0"
+current_version = "0.17.0"
 allow_dirty = false
 commit = false
 tag = false

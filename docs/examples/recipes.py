@@ -172,6 +172,54 @@ popping_spec = ServiceSpec(
     instance_selector_spec=retitle_spec.instance_selector_spec,
 )
 
+
+# --8<-- [start:chosen]
+class PricedForm(forms.Form):
+    title = forms.CharField(max_length=100)
+    price = forms.DecimalField(max_digits=6, decimal_places=2)
+
+
+def edit_as_club_admin(*, instance: Book, data: dict[str, Any]) -> Book:
+    instance.title, instance.price = data["title"], data["price"]
+    instance.save()
+    return instance
+
+
+def edit_as_team_admin(*, instance: Book, data: dict[str, Any]) -> Book:
+    instance.title = data["title"]
+    instance.save()
+    return instance
+
+
+club_admin_spec = ServiceSpec(
+    service=edit_as_club_admin,
+    permissions=[Unrestricted()],
+    validator=FormValidator(PricedForm),
+    instance_selector_spec=retitle_spec.instance_selector_spec,
+)
+team_admin_spec = ServiceSpec(
+    service=edit_as_team_admin,
+    permissions=[Unrestricted()],
+    validator=FormValidator(TitleForm),
+    instance_selector_spec=retitle_spec.instance_selector_spec,
+)
+
+
+class EditBook(SpecFormView):
+    def served_spec(self) -> ServiceSpec:
+        if self.request.user.is_staff:
+            return club_admin_spec
+        return team_admin_spec
+
+
+edit_book = EditBook.as_view(
+    spec=team_admin_spec,
+    specs=(team_admin_spec, club_admin_spec),
+    route_kwargs=("pk",),
+    success_url=reverse_lazy("done"),
+)
+# --8<-- [end:chosen]
+
 # --8<-- [start:urls]
 urlpatterns = [
     path("clubs/<int:club>/add/", add_to_an_area),
@@ -189,4 +237,5 @@ urlpatterns += [
         SpecFormView.as_view(spec=popping_spec, route_kwargs=("pk",), success_url="/done/"),
     ),
     path("books/keep/", SpecFormSetView.as_view(spec=keep_books_spec, success_url="/done/")),
+    path("books/<int:pk>/edit/", edit_book),
 ]

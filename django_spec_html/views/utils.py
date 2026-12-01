@@ -5,7 +5,7 @@ import datetime
 import json
 import math
 from abc import ABCMeta, abstractmethod
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from decimal import Decimal
 from types import MappingProxyType
@@ -91,6 +91,7 @@ from django_service_specs import (
     resolve_target,
     row_affordance_answers,
     seeded_pool,
+    spoken_choices,
     unmet_operation_affordance,
 )
 
@@ -100,6 +101,7 @@ from django_spec_html.http.utils import (
     check_request_hooks,
     checked_binding,
     checked_seeds,
+    checked_spec,
     field_map,
     file_response,
     html_call_context,
@@ -107,6 +109,7 @@ from django_spec_html.http.utils import (
     refusal_status,
     refuse_server_owned,
     server_names,
+    spec_candidates,
 )
 from django_spec_html.types.outcome import Outcome
 
@@ -247,6 +250,7 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
     """Everything a spec served as a page shares, whatever the page renders for its post."""
 
     spec: ServiceSpec | None = None
+    specs: Sequence[ServiceSpec] | None = None
     actions: Mapping[str, ServiceSpec] | None = None
     action_name: str | None = None
     success_url: Any = None
@@ -289,7 +293,7 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         self, request: HttpRequest, url_kwargs: Mapping[str, Any], **bound: Any
     ) -> HttpResponse:
         """The page GET renders, its form bound by ``bound`` for a post that does not commit."""
-        spec = self.served_spec()
+        spec = self._checked_spec()
         served = self._served(request)
         principal, grant, seeds = admitted(spec, request, url_kwargs, served)
         try:
@@ -329,7 +333,7 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
             return self._page(request, kwargs, data=request.POST, files=request.FILES)
         if self.actions is not None:
             self.action_name = _chosen(self.actions, request)
-        spec = self.served_spec()
+        spec = self._checked_spec()
         served = self._served(request)
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         target: Any = UNSET
@@ -420,8 +424,8 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Django's context: the ``spec`` served, whether a post answers a file, the way back."""
-        kwargs.setdefault("spec", self.served_spec())
-        specs = [self.served_spec()] if self.actions is None else self.actions.values()
+        kwargs.setdefault("spec", self._checked_spec())
+        specs = [self._checked_spec()] if self.actions is None else self.actions.values()
         if any(file_output(each) is not None for each in specs):
             kwargs.setdefault("presents_file", True)
         way_back = self.get_redirect_url()
@@ -570,11 +574,27 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         """Set the error state of the form a post that does not commit renders."""
 
     def served_spec(self) -> ServiceSpec:
-        """``spec``, or the action ``action_name`` names, the first before a post chose one."""
+        """``spec``, the action ``action_name`` names (else the first), or an override's choice."""
         actions = self.actions
         if actions is None:
             return cast("ServiceSpec", self.spec)
         return actions[self.action_name or next(iter(actions))]
+
+    def _checked_spec(self) -> ServiceSpec:
+        """``served_spec()``, asked once per request and action, refused unless it was checked."""
+        chosen = self.__dict__.get("_served_choice")
+        if chosen is not None and chosen[0] == self.action_name:
+            return chosen[1]
+        label = type(self).__name__
+        if self.actions is not None:
+            served = checked_spec(
+                label, self.served_spec(), self.actions.values(), remedy="actions"
+            )
+        else:
+            candidates = (self.spec,) if self.specs is None else self.specs
+            served = checked_spec(label, self.served_spec(), candidates)
+        self._served_choice = (self.action_name, served)
+        return served
 
     @classmethod
     def _check_actions(cls, label: str, actions: Mapping[str, ServiceSpec]) -> None:
@@ -647,18 +667,19 @@ def _page_specs(cls: type[SpecPageBase], initkwargs: Mapping[str, Any]) -> list[
     """Each spec the page serves, as the label its refusals name: ``spec``, or every action."""
     label = cls.__name__
     spec = initkwargs.get("spec", cls.spec)
+    specs = initkwargs.get("specs", cls.specs)
     actions = initkwargs.get("actions", cls.actions)
     if actions is None:
-        return [(label, spec)]
+        return spec_candidates(label, spec, specs)
     if not cls._takes_actions:
         raise ImproperlyConfigured(
             f"{label} takes no actions: only SpecFormView and SpecConfirmView dispatch one "
             "spec per submit button."
         )
-    if spec is not None:
+    if spec is not None or specs is not None:
         raise ImproperlyConfigured(
-            f"{label} sets both spec and actions: a page serves one spec, or one per action, "
-            "never both."
+            f"{label} sets both {'spec' if specs is None else 'specs'} and actions: a page "
+            "serves one spec, or one per action, never both."
         )
     if not isinstance(actions, Mapping) or not actions:
         raise ImproperlyConfigured(
@@ -1116,7 +1137,8 @@ def check_display(
 
 def displayed(presented: Any, projection: AudienceProjection) -> dict[str, Any]:
     """One presented row as a person reads it: its ``fields``, ``pairs`` and ``label``."""
-    fields = _without_handles(project_payload(presented, projection), projection)
+    spoken = spoken_choices(project_payload(presented, projection), projection)
+    fields = _without_handles(spoken, projection)
     shown: dict[str, Any] = {"fields": fields, "pairs": tuple(fields.items())}
     if projection.label in fields:
         return {"label": fields[projection.label], **shown}

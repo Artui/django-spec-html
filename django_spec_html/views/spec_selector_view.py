@@ -3,12 +3,13 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponseBase, QueryDict
 from django.utils.decorators import classonlymethod
+from django.utils.functional import cached_property
 from django_service_specs import (
     DispatchError,
     DispatchResult,
@@ -31,9 +32,11 @@ from django_spec_html.http.add_argument_errors import add_argument_errors
 from django_spec_html.http.request_arguments import request_arguments
 from django_spec_html.http.utils import (
     check_request_hooks,
+    checked_spec,
     file_response,
     refusal_outcome,
     refusal_status,
+    spec_candidates,
 )
 from django_spec_html.types.outcome import Outcome
 from django_spec_html.views.utils import (
@@ -196,6 +199,9 @@ class SpecSelectorView(SpecRequestBase):
     Attributes:
         spec: The read served: a ``SelectorSpec``, or a ``SpecSource``
             compiling to one. Required.
+        specs: Every read the route may serve, ``spec`` among them, each
+            checked at ``as_view()``; ``served_spec()`` chooses one per
+            request. ``None``, the default, serves ``spec`` alone.
         template_name: The page's template, as for any Django template view:
             ``django_spec_html/spec_selector.html`` by default.
         fragment_template_name: The template an htmx request is answered
@@ -244,6 +250,7 @@ class SpecSelectorView(SpecRequestBase):
     """
 
     spec: SelectorSpec | SpecSource | None = None
+    specs: Sequence[SelectorSpec | SpecSource] | None = None
     template_name = "django_spec_html/spec_selector.html"
     fragment_name = SPEC_RESULTS
     http_method_names = ["get", "head"]
@@ -270,40 +277,22 @@ class SpecSelectorView(SpecRequestBase):
         """
         view = super().as_view(**initkwargs)
         label = cls.__name__
-        spec = _selector(label, initkwargs.get("spec", cls.spec))
-        presents_file = file_output(spec) is not None
-        check_request_hooks(cls, initkwargs, spec)
+        declared = initkwargs.get("spec", cls.spec)
+        _selector(label, declared)
         if inspect.iscoroutinefunction(initkwargs.get("get_query", cls.get_query)):
             raise ImproperlyConfigured(
                 f"{label}.get_query is async, and the view calls it without awaiting it, so it "
                 "would answer a coroutine: define it with def."
             )
-        _check_paging(label, spec, {**_attributes(cls), **initkwargs})
-        _check_table(
-            label,
-            spec,
-            initkwargs.get("table_class", cls.table_class),
-            initkwargs.get("table_order_by_field", cls.table_order_by_field),
-        )
-        if (
-            not presents_file
-            and initkwargs.get("display_rows", cls.display_rows)
-            and initkwargs.get("table_class", cls.table_class) is None
-        ):
-            check_display(
-                label,
-                spec,
-                shown="its rows",
-                remedy="set table_class, or display_rows = False for a template of the "
-                "project's own",
-            )
+        for named, each in spec_candidates(label, declared, initkwargs.get("specs", cls.specs)):
+            _check_candidate(cls, named, _selector(named, each), initkwargs)
         _check_link_routes(label, initkwargs.get("link_routes", cls.link_routes))
         check_shipped_templates(cls, initkwargs)
         return view
 
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """The page: the spec's rows, or the refusal of the query that asked for them."""
-        spec = self.served_spec()
+        spec = self._checked_spec
         served = self._served(request)
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         if self.route_refusal_404:
@@ -408,12 +397,24 @@ class SpecSelectorView(SpecRequestBase):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Django's context - ``view``, and ``extra_context`` - with the ``spec`` served."""
-        kwargs.setdefault("spec", self.served_spec())
+        kwargs.setdefault("spec", self._checked_spec)
         return super().get_context_data(**kwargs)
 
     def served_spec(self) -> SelectorSpec:
-        """``spec``, compiled: ``as_view`` refused a view whose spec is not a ``SelectorSpec``."""
+        """The read this request is served: ``spec`` compiled, unless overridden.
+
+        Override it to choose one of ``specs`` per request, by who is asking:
+        ``as_view()`` checks ``spec`` and every one of ``specs``, and an answer
+        outside them is refused when the request is served.
+        """
         return cast("SelectorSpec", kernel_spec(cast("SelectorSpec | SpecSource", self.spec)))
+
+    @cached_property
+    def _checked_spec(self) -> SelectorSpec:
+        """``served_spec()``, asked once per request, compiled, refused unless it was checked."""
+        candidates = (self.spec,) if self.specs is None else self.specs
+        served = checked_spec(type(self).__name__, self.served_spec(), candidates)
+        return cast("SelectorSpec", kernel_spec(served))
 
     def _query(self, request: HttpRequest) -> QueryDict:
         """``get_query(request)``, refused unless a ``QueryDict``; the paging copies and pops it."""
@@ -465,6 +466,31 @@ def _attributes(cls: type[SpecSelectorView]) -> dict[str, Any]:
         "paginate_by": cls.paginate_by,
         "max_page_size": cls.max_page_size,
     }
+
+
+def _check_candidate(
+    cls: type[SpecSelectorView], label: str, spec: SelectorSpec, initkwargs: Mapping[str, Any]
+) -> None:
+    """Refuse a spec the page could not serve: its hooks, paging, table or display."""
+    check_request_hooks(cls, initkwargs, spec)
+    _check_paging(label, spec, {**_attributes(cls), **initkwargs})
+    _check_table(
+        label,
+        spec,
+        initkwargs.get("table_class", cls.table_class),
+        initkwargs.get("table_order_by_field", cls.table_order_by_field),
+    )
+    if (
+        file_output(spec) is None
+        and initkwargs.get("display_rows", cls.display_rows)
+        and initkwargs.get("table_class", cls.table_class) is None
+    ):
+        check_display(
+            label,
+            spec,
+            shown="its rows",
+            remedy="set table_class, or display_rows = False for a template of the project's own",
+        )
 
 
 def _selector(label: str, spec: Any) -> SelectorSpec:

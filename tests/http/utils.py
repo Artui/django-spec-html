@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, TypedDict
 
 import pytest
 from django import forms
@@ -190,7 +190,11 @@ def asking_spec(schema: Any, validator: Any = None) -> ServiceSpec:
     )
 
 
-def _owner_from_pk(*, pk: Any) -> dict[str, Any]:
+class _OwnerName(TypedDict):
+    owner_name: str
+
+
+def _owner_from_pk(*, pk: Any) -> _OwnerName:
     return {"owner_name": str(pk)}
 
 

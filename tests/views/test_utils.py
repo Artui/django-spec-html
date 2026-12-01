@@ -24,8 +24,10 @@ from django.urls import path
 from django.utils.translation import gettext_lazy
 from django_service_specs import (
     Affordance,
+    AudienceProjection,
     DataclassPresenter,
     DispatchResult,
+    FieldAudience,
     FieldMarking,
     FilePresenter,
     FormValidator,
@@ -41,7 +43,7 @@ from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
 from django_spec_html.views.spec_selector_view import SpecSelectorView
-from django_spec_html.views.utils import Served, SpecPageBase
+from django_spec_html.views.utils import Served, SpecPageBase, displayed
 from tests.dispatch.utils import (
     OPEN,
     PK,
@@ -1428,3 +1430,123 @@ class TestCheckedAtAsView:
     @pytest.mark.parametrize("timing", ["swap", "settle"])
     def test_a_refresh_takes_any_timing(self, timing: str) -> None:
         trigger_page(success_refresh=True, success_trigger_timing=timing).as_view(spec=save_spec())
+
+
+class TestDisplayed:
+    STATUS = {"published": "Published"}
+
+    def test_a_choice_is_spoken_as_its_display_at_every_depth(self) -> None:
+        projection = AudienceProjection(
+            fields={"title": FieldMarking.label()},
+            label="title",
+            choice_labels={"status": self.STATUS},
+            nested={"shelf": AudienceProjection(choice_labels={"status": self.STATUS})},
+        )
+        row = {"title": "Dune", "status": "published", "shelf": {"status": "published"}}
+        assert displayed(row, projection)["fields"] == {
+            "title": "Dune",
+            "status": "Published",
+            "shelf": {"status": "Published"},
+        }
+
+    def test_a_handle_naming_a_choice_is_dropped_not_spoken(self) -> None:
+        projection = AudienceProjection(
+            fields={"status": FieldMarking(audience=FieldAudience.HANDLE)},
+            choice_labels={"status": self.STATUS},
+        )
+        assert displayed({"status": "published", "n": 1}, projection) == {
+            "fields": {"n": 1},
+            "pairs": (("n", 1),),
+        }
+
+
+class ChosenForm(SpecFormView):
+    """Serves ``chosen`` to bob and ``spec`` to anyone else."""
+
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen if self.request.user.username == "bob" else super().served_spec()
+
+
+def as_bob(data: Any = None) -> Any:
+    raw = FACTORY.get("/") if data is None else FACTORY.post("/", data=data)
+    request = signed_in(raw, make_user("bob"))
+    request._messages = CookieStorage(request)  # ty: ignore[missing-attribute]
+    return request
+
+
+class TestSpecsChosenPerRequest:
+    def test_get_renders_the_spec_chosen_for_who_asks(self, save: ServiceSpec) -> None:
+        team = form_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, team), chosen=team, success_url="/done/")
+        assert view(request_for()).context_data["spec"] is save
+        assert view(as_bob()).context_data["spec"] is team
+
+    def test_a_post_dispatches_the_spec_chosen_for_who_asks(self, save: ServiceSpec) -> None:
+        team = form_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, team), chosen=team, success_url="/done/")
+        assert view(as_bob({"title": "x"})).status_code == 302
+        assert (len(calls(save)), len(calls(team))) == (0, 1)
+
+    def test_a_spec_outside_specs_is_refused_when_served(self, save: ServiceSpec) -> None:
+        view = ChosenForm.as_view(spec=save, specs=(save,), chosen=form_spec(), success_url="/")
+        with pytest.raises(ImproperlyConfigured, match=r"^ChosenForm.served_spec\(\) answered"):
+            view(as_bob())
+
+    def test_an_actions_page_serves_only_its_actions(self, save: ServiceSpec) -> None:
+        view = ChosenForm.as_view(actions={"save": save}, chosen=form_spec(), success_url="/")
+        view(request_for())
+        with pytest.raises(ImproperlyConfigured) as raised:
+            view(as_bob())
+        assert str(raised.value) == (
+            "ChosenForm.served_spec() answered a ServiceSpec that is not among the specs "
+            "as_view() checked: name it in actions."
+        )
+
+    def test_a_file_answer_is_read_off_the_chosen_spec(self, save: ServiceSpec) -> None:
+        filed = file_spec()
+        view = ChosenForm.as_view(spec=save, specs=(save, filed), chosen=filed, success_url="/")
+        assert "presents_file" not in view(request_for()).context_data
+        assert view(as_bob()).context_data["presents_file"] is True
+
+    @pytest.mark.parametrize("data", [None, {}], ids=["get", "refused-post"])
+    def test_served_spec_is_asked_once_per_request(self, save: ServiceSpec, data: Any) -> None:
+        asked: list[str] = []
+
+        class Counted(ChosenForm):
+            def served_spec(self) -> Any:
+                asked.append(self.request.method)
+                return super().served_spec()
+
+        view = Counted.as_view(spec=save, specs=(save,), chosen=save, success_url="/")
+        view(as_bob(data))
+        assert len(asked) == 1
+
+    def test_an_actions_post_asks_again_once_the_action_is_known(self) -> None:
+        save, publish = form_spec(), form_spec()
+
+        class Peeks(SpecFormView):
+            def commits(self, request: Any) -> bool:
+                self.get_context_data()
+                return super().commits(request)
+
+        view = Peeks.as_view(actions={"save": save, "publish": publish}, success_url="/")
+        assert view(as_bob({"title": "x", "publish": ""})).status_code == 302
+        assert (len(calls(save)), len(calls(publish))) == (0, 1)
+
+    def test_every_candidate_is_checked_at_as_view(self, save: ServiceSpec) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecFormView.specs\[1\].as_view\(\) n"):
+            SpecFormView.as_view(spec=save, specs=(save, "not a spec"), success_url="/")
+
+    def test_every_candidate_shares_the_route_s_captures(self) -> None:
+        spec = confirm_spec(Parameter("pk", "integer", required=True))
+        SpecConfirmView.as_view(spec=spec, specs=(spec,), route_kwargs=("pk",), success_url="/")
+        with pytest.raises(ImproperlyConfigured, match=r"^route_kwargs allows pk, which the spec"):
+            SpecConfirmView.as_view(
+                spec=spec, specs=(spec, confirm_spec()), route_kwargs=("pk",), success_url="/"
+            )
+
+    def test_specs_beside_actions_is_refused(self, save: ServiceSpec) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecFormView sets both specs and acti"):
+            SpecFormView.as_view(actions={"save": save}, specs=(save,), success_url="/")

@@ -386,6 +386,16 @@ at three books and at thirty. A query per row is the template's, from a
 relation the selector does not join, which is why the example's `books()`
 selects the author the table shows.
 
+## One read, chosen by who is asking
+
+As on the form pages ([one operation, chosen by who is
+asking](pages.md#one-operation-chosen-by-who-is-asking)): `specs` names every
+read the route may serve, `spec` the default among them, and an override of
+`served_spec()` chooses one per request. `as_view()` checks every candidate
+as it checks `spec` - its kind, its route, paging, table and rows' display -
+and a `served_spec()` answering any other read is refused when the request is
+served.
+
 ## Server arguments, seeds and route values
 
 As on every page: a route's captured values are arguments, `pool_seeds` and

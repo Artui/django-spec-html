@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] — 2026-12-01
+
+### Added
+- **One route serves one of several specs, chosen per request.** `as_view(specs=(...))`
+  names every spec a route may serve, beside `spec`, which stays the default and must be
+  among them; an override of `served_spec()` chooses one per request, by who is asking, on
+  GET as on a post. `as_view()` checks every candidate as it checks `spec`, against the
+  route's own `route_kwargs`, `server_arguments` and `pool_seeds`, each refusal naming it
+  as `<View>.specs[i]`. `SpecFormView`, `SpecConfirmView`, `SpecFormSetView`,
+  `SpecSelectorView`, `SpecView` and `AsyncSpecView` all take it; the JSON views refuse a
+  candidate served on other methods than `spec`, and `AsyncSpecView` runs `served_spec()`
+  in the executor hop its other hooks run in. `as_view()` refuses `specs` that is not a
+  non-empty list or tuple, that does not hold `spec`, or that sits beside `actions`.
+
+### Changed
+- **Requires django-service-specs 0.39.0**, for `spoken_choices`.
+- **A `served_spec()` answering a spec `as_view()` did not check is refused.** An override
+  was the only way to serve several specs on one route, and nothing checked what it
+  answered. It is now refused when the request is served, as `ImproperlyConfigured`,
+  unless it answers `spec`, one of `specs` or, on an actions page, one of `actions`: name
+  every spec it may answer in `specs`, or in `actions` on an actions page. A copy such as
+  `dataclasses.replace(spec, ...)` is another spec, so it is refused too. `served_spec()`
+  is asked once per request, and `as_view()` refuses an `async def` `served_spec`, which
+  would answer a coroutine. A `SpecAction`'s `page_kwargs` refuses `specs` and
+  `served_spec`, which the admin answers for.
+
+### Fixed
+- **A page speaks a choice as its display again on django-service-specs 0.39.0.** From that
+  release the kernel's `project_payload` keeps a choice's stored value, which an agent sends
+  back, so a fresh install's `target_display` and the selector page's rows showed
+  `published` where they showed "Published". `displayed()` now hands the projected row to
+  the kernel's `spoken_choices`, at every depth, before it drops the `HANDLE` fields.
+
 ## [0.16.0] — 2026-11-24
 
 ### Changed
@@ -1022,7 +1055,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/Artui/django-spec-html/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Artui/django-spec-html/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/Artui/django-spec-html/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/Artui/django-spec-html/compare/v0.13.0...v0.14.0

@@ -40,6 +40,7 @@ from django_service_specs import (
     ServiceSpec,
     ServiceValidationError,
     UnsetType,
+    UntypedProviderWarning,
 )
 
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
@@ -260,7 +261,8 @@ class TestARequiredParameterIsSupplied:
         confirm_view(self.spec(Parameter("owner_name", "string", required=True), kwargs=scope))
 
     def test_an_untyped_provider_supplies_every_read_it_reaches(self) -> None:
-        spec = self.spec(Parameter("owner_name", "string", required=True), kwargs=dict)
+        with pytest.warns(UntypedProviderWarning):
+            spec = self.spec(Parameter("owner_name", "string", required=True), kwargs=dict)
         confirm_view(spec)
 
     def test_a_read_a_provider_requires_itself_is_demanded(self) -> None:
@@ -1149,3 +1151,24 @@ class TestAsViewChecksTheNames:
     def test_anything_but_a_tuple_of_names_is_refused(self, posted: Any) -> None:
         with pytest.raises(ImproperlyConfigured, match=r"must be a tuple of parameter names"):
             Ticked.as_view(spec=bulk_spec(IDS), posted_arguments=posted)
+
+
+class Chosen(SpecConfirmView):
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen
+
+
+def test_a_post_dispatches_the_spec_served_spec_chooses(ada: Any, note: Note) -> None:
+    club, team = archive_spec(), archive_spec()
+    view = Chosen.as_view(
+        spec=club,
+        specs=(club, team),
+        chosen=team,
+        template_name=PAGE,
+        success_url="/done/",
+        route_kwargs=("pk",),
+    )
+    assert post(view, ada, pk=note.pk).status_code == 302
+    assert (len(calls(club)), len(calls(team))) == (0, 1)

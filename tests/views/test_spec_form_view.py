@@ -63,6 +63,7 @@ from django_service_specs import (
     ServiceSpec,
     ServiceValidationError,
     UnknownArguments,
+    UntypedProviderWarning,
     ValidationContext,
     Validator,
     string_lengths,
@@ -2126,7 +2127,7 @@ class TestThePagesPoolSeeds:
         post(view, ada, {"title": "Hi"}, pk=str(note.pk))
         assert len(asked) == 2
 
-    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments"])
+    @pytest.mark.parametrize("hook", ["get_pool_seeds", "get_server_arguments", "served_spec"])
     def test_an_async_hook_is_refused_at_as_view(self, hook: str) -> None:
         async def asynchronous(self: Any, request: Any) -> Any: ...
 
@@ -5098,7 +5099,8 @@ class TestAsViewRefuses:
         assert spec.service.calls[0]["data"] == Catalogued(title="Dune", isbn="x")
 
     def test_a_required_read_an_untyped_kwargs_provider_fills_passes(self, ada: Any) -> None:
-        spec = form_class_book_spec(reads=REQUIRED_SHELF, kwargs=untyped_shelf)
+        with pytest.warns(UntypedProviderWarning):
+            spec = form_class_book_spec(reads=REQUIRED_SHELF, kwargs=untyped_shelf)
         view = page(spec, TitleForm, route_kwargs=())
         response = form_class_post(view, ada, {"title": "Dune"})
         assert (response.status_code, response["Location"]) == (302, "/done/")
@@ -5395,3 +5397,32 @@ def test_a_field_a_registry_declares_a_string_posts_its_spelling(ada: Any) -> No
     response = post(form_view(spec), ada, {"id": "k7"})
     assert (response.status_code, response.url) == (302, "/done/")
     assert received(spec) == {"id": 7}
+
+
+class Chosen(SpecFormView):
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen
+
+
+class TestSpecsChosenPerRequest:
+    def test_every_candidate_s_output_is_checked(self) -> None:
+        spec = row_spec(presenter=DataclassPresenter(NoteOut))
+        with pytest.raises(ImproperlyConfigured) as refused:
+            shown_view(spec, specs=(spec, row_spec()))
+        assert str(refused.value).startswith(
+            "SpecFormView.specs[1] displays its target through its spec's Output"
+        )
+
+    def test_a_refusal_is_placed_by_the_chosen_spec_s_partial(self, ada: Any) -> None:
+        whole, partial = entry_spec(), entry_spec(partial=True)
+        view = Chosen.as_view(
+            spec=whole,
+            specs=(whole, partial),
+            chosen=partial,
+            template_name=TEMPLATE,
+            success_url="/",
+        )
+        response = post(view, ada, {"title": "", "count": "x"})
+        assert (response.status_code, refused(response)) == (400, {"count": [WHOLE]})

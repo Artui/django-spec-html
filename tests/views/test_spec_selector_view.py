@@ -1658,3 +1658,95 @@ class TestLinks:
         )
 
         assert response.content.decode().split() == [f"live:/notes/{note.pk}/rename/"]
+
+
+class ChosenSelector(SpecSelectorView):
+    """Serves ``chosen`` to bob and ``spec`` to anyone else."""
+
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen if self.request.user.username == "bob" else self.spec
+
+
+class Compiled:
+    def __init__(self, spec: Any) -> None:
+        self.spec = spec
+
+    def as_kernel_spec(self) -> Any:
+        return self.spec
+
+
+class TestSpecsChosenPerRequest:
+    def test_the_page_lists_the_spec_chosen_for_who_asks(self, ada: Any) -> None:
+        club, team = listing(), listing()
+        view = ChosenSelector.as_view(spec=club, specs=(club, team), chosen=team)
+        assert view(signed_in(FACTORY.get("/"), ada)).context_data["spec"] is club
+        bob = signed_in(FACTORY.get("/"), make_user("bob"))
+        assert view(bob).context_data["spec"] is team
+
+    def test_a_spec_outside_specs_is_refused_when_served(self) -> None:
+        view = ChosenSelector.as_view(spec=listing(), chosen=listing())
+        with pytest.raises(ImproperlyConfigured, match=r"^ChosenSelector.served_spec\(\) answe"):
+            view(signed_in(FACTORY.get("/"), make_user("bob")))
+
+    def test_a_spec_source_is_served_compiled(self, ada: Any) -> None:
+        spec = listing()
+        source = Compiled(spec)
+        view = SpecSelectorView.as_view(spec=source, specs=(source,))
+        assert view(signed_in(FACTORY.get("/"), ada)).context_data["spec"] is spec
+
+    def test_every_candidate_is_checked_at_as_view(self) -> None:
+        spec = listing()
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecSelectorView.specs\[1\].as_view"):
+            SpecSelectorView.as_view(spec=spec, specs=(spec, RENAME))
+
+    def test_every_candidate_shares_the_route_s_captures(self) -> None:
+        spec = one()
+        SpecSelectorView.as_view(spec=spec, specs=(spec,), route_kwargs=("pk",))
+        with pytest.raises(ImproperlyConfigured, match=r"^route_kwargs allows pk, which the spec"):
+            SpecSelectorView.as_view(spec=spec, specs=(spec, listing()), route_kwargs=("pk",))
+
+    def test_every_candidate_s_rows_are_checked_for_their_display(self) -> None:
+        spec = listing()
+        with pytest.raises(ImproperlyConfigured, match=r"^SpecSelectorView.specs\[1\] displays"):
+            SpecSelectorView.as_view(spec=spec, specs=(spec, listing(presenter=None)))
+
+    def test_every_candidate_s_paging_is_checked(self) -> None:
+        spec = listing()
+        paged = listing(reads=Parameters.of(Parameter("page", "integer")))
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=spec, specs=(spec, paged))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] pages by page, which")
+
+    def test_every_candidate_s_table_ordering_is_checked(self) -> None:
+        spec = listing(filter_set=Ordered)
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(
+                spec=spec, specs=(spec, listing()), table_class=object, table_order_by_field="o"
+            )
+        assert str(refused.value).startswith("SpecSelectorView.specs[1].table_order_by_field ")
+
+    def test_every_candidate_s_display_is_checked(self) -> None:
+        spec = listing()
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=spec, specs=(spec, listing(presenter=None)))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] displays its rows")
+
+    def test_served_spec_is_asked_once_per_request(self, ada: Any) -> None:
+        asked: list[str] = []
+
+        class Counted(ChosenSelector):
+            def served_spec(self) -> Any:
+                asked.append(self.request.method)
+                return super().served_spec()
+
+        spec = listing()
+        Counted.as_view(spec=spec, specs=(spec,), chosen=spec)(signed_in(FACTORY.get("/"), ada))
+        assert len(asked) == 1
+
+    def test_a_candidate_answering_no_file_is_checked_for_its_display(self) -> None:
+        filed = one(presenter=TEXT)
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=filed, specs=(filed, one(presenter=None)))
+        assert str(refused.value).startswith("SpecSelectorView.specs[1] displays its rows")

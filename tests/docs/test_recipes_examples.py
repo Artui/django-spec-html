@@ -20,8 +20,9 @@ def urlconf(settings: Any) -> None:
     settings.ROOT_URLCONF = URLCONF
 
 
-def serve(request: Any) -> Any:
-    request.user = get_user_model().objects.get_or_create(username="ada")[0]
+def serve(request: Any, *, staff: bool = False) -> Any:
+    name = "grace" if staff else "ada"
+    request.user = get_user_model().objects.get_or_create(username=name, is_staff=staff)[0]
     match = get_resolver(URLCONF).resolve(request.path_info)
     return match.func(request, *match.args, **match.kwargs)
 
@@ -67,3 +68,23 @@ def test_each_area_page_carries_its_own_form(book: Book) -> None:
     club = serve(FACTORY.get(f"/clubs/{book.author_id}/add/")).context_data["form"]
     section = serve(FACTORY.get(f"/sections/{book.pk}/add/")).context_data["form"]
     assert (list(club.fields), list(section.fields)) == (["title"], ["number"])
+
+
+def test_each_asker_is_served_the_form_of_their_own_spec(book: Book) -> None:
+    team = serve(FACTORY.get(f"/books/{book.pk}/edit/")).context_data["form"]
+    club = serve(FACTORY.get(f"/books/{book.pk}/edit/"), staff=True).context_data["form"]
+    assert (list(team.fields), list(club.fields)) == (["title"], ["title", "price"])
+
+
+def test_a_club_admin_s_post_runs_the_club_admin_spec(book: Book) -> None:
+    post = FACTORY.post(f"/books/{book.pk}/edit/", {"title": "Always", "price": "4.00"})
+    assert serve(post, staff=True).status_code == 302
+    book.refresh_from_db()
+    assert (book.title, str(book.price)) == ("Always", "4.00")
+
+
+def test_a_team_admin_s_post_runs_the_team_admin_spec(book: Book) -> None:
+    post = FACTORY.post(f"/books/{book.pk}/edit/", {"title": "Always", "price": "4.00"})
+    assert serve(post).status_code == 302
+    book.refresh_from_db()
+    assert (book.title, str(book.price)) == ("Always", "9.00")

@@ -108,7 +108,13 @@ package, so a template reads which package it loads.
 ## JSON views
 
 ::: django_spec_html.http.spec_view.SpecView
+    options:
+      inherited_members:
+        - served_spec
 ::: django_spec_html.http.async_spec_view.AsyncSpecView
+    options:
+      inherited_members:
+        - served_spec
 ::: django_spec_html.http.dispatch_request.dispatch_request
 ::: django_spec_html.http.adispatch_request.adispatch_request
 ::: django_spec_html.http.error_response.error_response

@@ -99,10 +99,11 @@ a Validator's `parameters` may query to declare what it takes.
 
 [`SpecView`][django_spec_html.http.spec_view.SpecView] is one spec as a
 view, and every attribute can be passed to `as_view()` or set on a subclass:
-`spec`, `success_status`, `unknown_arguments`, `pool_seeds`, `methods`,
+`spec`, `specs`, `success_status`, `unknown_arguments`, `pool_seeds`, `methods`,
 `route_kwargs` and `server_arguments`. Two methods a subclass may override,
 `get_pool_seeds(request)` and `get_server_arguments(request)`, are
-[what the request carries](#what-the-request-carries) to the call.
+[what the request carries](#what-the-request-carries) to the call, and a
+third, `served_spec()`, chooses among `specs`.
 
 ```python
 --8<--
@@ -132,6 +133,15 @@ its methods follow the spec it compiles to.
 the same view with every handler async, through `adispatch_request`. Django
 serves a class async only when all of its handlers are, which is why it is a
 class of its own rather than a setting.
+
+**One route may serve one of several specs**, chosen per request: `specs`
+names every candidate, `spec` the default among them, and an override of
+`served_spec()` chooses, as on the
+[pages](pages.md#one-operation-chosen-by-who-is-asking). `as_view()` checks
+every candidate as it checks `spec`, and refuses one served on other methods
+than `spec`, since a route answers one set; a `served_spec()` answering any
+other spec is refused when the request is served. `AsyncSpecView` runs
+`served_spec()` in the executor hop its other hooks run in.
 
 ## Arguments
 

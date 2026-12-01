@@ -999,6 +999,12 @@ def test_a_many_file_spec_is_refused_at_as_view() -> None:
         SpecFormSetView.as_view(spec=file_spec(many=True), success_url="/done/")
 
 
+def test_every_candidate_s_file_output_is_checked() -> None:
+    spec = many_spec()
+    with pytest.raises(ImproperlyConfigured, match="is declared many"):
+        SpecFormSetView.as_view(spec=spec, specs=(spec, file_spec(many=True)), success_url="/done/")
+
+
 ROWS = {"HTTP_HX_REQUEST": "true", "HTTP_HX_TARGET": "spec-form-set-rows"}
 
 
@@ -2098,3 +2104,35 @@ def test_a_row_field_a_registry_declares_a_string_posts_its_spelling(ada: Any) -
     response = post(formset_view(spec), ada, posted({"id": "k7"}))
     assert (response.status_code, response.url) == (302, "/done/")
     assert rows(spec) == [{"id": "k7"}]
+
+
+class Chosen(SpecFormSetView):
+    chosen: Any = None
+
+    def served_spec(self) -> Any:
+        return self.chosen
+
+
+class TestSpecsChosenPerRequest:
+    def test_a_post_dispatches_the_spec_served_spec_chooses(self, ada: Any) -> None:
+        club, team = many_spec(), many_spec()
+        view = Chosen.as_view(
+            spec=club, specs=(club, team), chosen=team, template_name=TEMPLATE, success_url="/"
+        )
+        assert post(view, ada, posted({"title": "One"})).status_code == 302
+        assert (len(club.service.calls), len(team.service.calls)) == (0, 1)
+
+    def test_a_refusal_is_split_by_the_chosen_spec_s_partial(self, ada: Any) -> None:
+        whole, partial = many_spec(), many_spec(partial=True)
+        view = Chosen.as_view(
+            spec=whole,
+            specs=(whole, partial),
+            chosen=partial,
+            template_name=TEMPLATE,
+            success_url="/",
+        )
+        assert row_errors(post(formset_view(whole), ada, posted({"count": "13"}))) == [
+            {"title": [REQUIRED], "__all__": [UNLUCKY]}
+        ]
+        response = post(view, ada, posted({"count": "13"}))
+        assert row_errors(response) == [{"__all__": [UNLUCKY]}]
