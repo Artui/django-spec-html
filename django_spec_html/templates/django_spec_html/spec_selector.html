@@ -4,10 +4,18 @@
 A selector's page: its filter form, a plain GET that works with no script,
 and its results, which an htmx request is answered with alone. The form shows
 its fields and no errors of its own: a refusal's every message is in the
-results, which is the part a live search swaps.
+results, which is the part a live search swaps. A spec declaring shapes gets a
+second GET form, one input per shape, keeping every other key the page read;
+the filter form keeps the shapes in turn.
 {% endcomment %}{% if filter %}
 <form method="get">
 {% for field in filter.form %}{% if field.is_hidden %}{{ field }}{% else %}<p>{{ field.label_tag }} {{ field }}</p>{% endif %}
-{% endfor %}<button type="submit">{% translate "Search" %}</button>
+{% endfor %}{% for shape in shape_form.fields %}{% for value in shape.values %}{% if value %}<input type="hidden" name="{{ shape.name }}" value="{{ value }}">{% endif %}{% endfor %}{% endfor %}<button type="submit">{% translate "Search" %}</button>
+</form>
+{% endif %}{% if shape_form %}
+<form method="get" class="spec-shapes">
+{% for name, value in shape_form.kept %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}{% for shape in shape_form.fields %}<p><label for="id_shape_{{ shape.name }}">{{ shape.label }}</label> {% if shape.kind == "select" %}<select name="{{ shape.name }}" id="id_shape_{{ shape.name }}"><option value="">---------</option>{% for value, display in shape.choices %}<option value="{{ value }}"{% if value == shape.values|last %} selected{% endif %}>{{ display }}</option>{% endfor %}</select>{% else %}{% for value in shape.values %}<input type="text" name="{{ shape.name }}" value="{{ value }}"{% if forloop.first %} id="id_shape_{{ shape.name }}"{% endif %}>{% endfor %}{% endif %}{% if shape.help %} <span class="helptext">{{ shape.help }}</span>{% endif %}</p>
+{% endfor %}<button type="submit">{% translate "Apply" %}</button>
 </form>
 {% endif %}<div id="spec-results">{% include "django_spec_html/spec_selector_fragment.html" %}</div>{% endblock %}

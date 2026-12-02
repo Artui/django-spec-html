@@ -3,23 +3,32 @@ from __future__ import annotations
 import copy
 import dataclasses
 import inspect
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, cast
 
+from django.conf import settings
+from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
 from django.http import Http404, HttpRequest, HttpResponseBase, QueryDict
+from django.urls import URLResolver, get_resolver
 from django.utils.decorators import classonlymethod
 from django.utils.functional import cached_property
+from django.utils.text import capfirst
+from django.utils.translation import gettext
 from django_service_specs import (
+    UNSET,
     DispatchError,
     DispatchResult,
     OutputPage,
+    Parameter,
+    Parameters,
     SelectorKind,
     SelectorSpec,
     ServiceError,
     SpecRegistry,
     SpecSource,
     UnknownArguments,
+    audience_projection_for_spec,
     dispatch,
     file_output,
     kernel_spec,
@@ -50,8 +59,10 @@ from django_spec_html.views.utils import (
     denial,
     display_of,
     displayed,
+    fallback_label,
     refusal_code,
     refusal_tree,
+    spec_named,
     with_binding,
     without_errors,
 )
@@ -114,12 +125,18 @@ class SpecSelectorView(SpecRequestBase):
       every filter kept, for a link's ``?``.
     - ``filter``: the spec's ``filter_set``, a django-filter ``FilterSet``,
       bound to the query for display only, where the spec declares one.
+    - ``shape_form``: where the spec declares ``shapes``, each as an input
+      of a GET form (``fields``: its ``name``, ``label``, ``help``,
+      ``kind``, the ``values`` sent), and every other key the query held as
+      ``kept`` pairs. The shapes themselves are read like any parameter.
     - ``table``: ``table_class`` built over ``rows``, where it is set.
     - ``row_displays``: with ``display_rows`` on and no ``table_class``,
       each row as its Output marks it for a person - ``label``, ``fields``
       and ``pairs``, as the form page's ``target_display`` - with the raw
       row itself as ``row``, so a template shows the one and asks
-      ``available`` of the other.
+      ``available`` of the other. An Output marking no label is labelled by
+      its first ``CONTENT`` string field, and ``manage.py check`` warns
+      (``django_spec_html.W001``).
 
     **Each row carries its affordances.** Dispatch answers every row's
     affordances in bulk, as the spec's ``affordances`` declare them, and the
@@ -193,8 +210,9 @@ class SpecSelectorView(SpecRequestBase):
     paging key, whose value could never reach it; a
     ``table_order_by_field`` the spec does not declare, since no header
     link would then sort the rows; ``link_routes`` that is not a
-    ``SpecRegistry``; and ``display_rows`` on a spec whose Output
-    cannot display a row.
+    ``SpecRegistry``; ``display_rows`` on a spec whose Output
+    cannot display a row; and a shape a query string cannot spell, an
+    object or an array of non-scalars.
 
     Attributes:
         spec: The read served: a ``SelectorSpec``, or a ``SpecSource``
@@ -300,7 +318,10 @@ class SpecSelectorView(SpecRequestBase):
         listing = spec.kind is SelectorKind.LIST
         read = self._query(request)
         query, page, limit = self._paging(read) if listing else (read, None, None)
+        query = _without_blank_shapes(spec.shapes, query)
         context: dict[str, Any] = {"request": _reading(request, read)}
+        if spec.shapes:
+            context["shape_form"] = _shape_form(spec.shapes, read)
         form: Any = None
         if spec.filter_set is not None:
             context["filter"] = filters = spec.filter_set(data=query, request=request)
@@ -449,6 +470,9 @@ class SpecSelectorView(SpecRequestBase):
         if not self.display_rows:
             return {}
         presenter, projection = display_of(spec)
+        chosen = fallback_label(spec, projection)
+        if chosen is not None:
+            projection = dataclasses.replace(projection, label=chosen)
         presented = presenter.presented_rows(tuple(rows), result.context)
         return {
             "row_displays": [
@@ -456,6 +480,64 @@ class SpecSelectorView(SpecRequestBase):
                 for row, each in zip(rows, presented, strict=True)
             ]
         }
+
+
+_NOT_FLAT = frozenset({"array", "object"})
+_BOOLEAN_SPELLINGS = {"true": "true", "1": "true", "false": "false", "0": "false"}
+
+
+def _shape_form(shapes: Parameters, read: QueryDict) -> dict[str, Any]:
+    """The shapes as a GET form's inputs, each holding what ``read`` sent, and every other key."""
+    fields = []
+    for shape in shapes:
+        sent = read.getlist(shape.name)
+        field: dict[str, Any] = {
+            "name": shape.name,
+            "label": capfirst(shape.name.replace("_", " ")),
+            "help": shape.help or "",
+            "values": sent or [""],
+            "kind": "text",
+        }
+        if shape.type == "boolean":
+            field["kind"] = "select"
+            field["choices"] = [("true", gettext("Yes")), ("false", gettext("No"))]
+            spelled = sent[-1].lower() if sent else _default(shape)
+            field["values"] = [_BOOLEAN_SPELLINGS.get(spelled, "")]
+        elif shape.choices is not None and shape.type != "array":
+            field["kind"] = "select"
+            field["choices"] = [
+                (str(value), str(dict(shape.choice_labels or ()).get(value, value)))
+                for value in shape.choices
+            ]
+            field["values"] = sent or [_default(shape)]
+        fields.append(field)
+    names = shapes.names()
+    kept = [(key, value) for key, values in read.lists() if key not in names for value in values]
+    return {"fields": fields, "kept": kept}
+
+
+def _default(shape: Parameter) -> str:
+    """``shape``'s declared default as a query string spells it, or ``""`` with none."""
+    if shape.default is UNSET:
+        return ""
+    return str(shape.default).lower() if shape.type == "boolean" else str(shape.default)
+
+
+def _without_blank_shapes(shapes: Parameters, query: QueryDict) -> QueryDict:
+    """``query`` with an array shape's blank values dropped: an input left empty sends none."""
+    blank = [
+        shape.name for shape in shapes if shape.type == "array" and "" in query.getlist(shape.name)
+    ]
+    if not blank:
+        return query
+    kept = query.copy()
+    for name in blank:
+        values = [value for value in kept.getlist(name) if value != ""]
+        if values:
+            kept.setlist(name, values)
+        else:
+            del kept[name]
+    return kept
 
 
 def _attributes(cls: type[SpecSelectorView]) -> dict[str, Any]:
@@ -480,17 +562,94 @@ def _check_candidate(
         initkwargs.get("table_class", cls.table_class),
         initkwargs.get("table_order_by_field", cls.table_order_by_field),
     )
-    if (
-        file_output(spec) is None
-        and initkwargs.get("display_rows", cls.display_rows)
-        and initkwargs.get("table_class", cls.table_class) is None
-    ):
+    _check_shapes(label, spec)
+    if _displays_rows(cls, spec, initkwargs):
         check_display(
             label,
             spec,
             shown="its rows",
             remedy="set table_class, or display_rows = False for a template of the project's own",
+            label_fallback=True,
         )
+
+
+def _displays_rows(
+    cls: type[SpecSelectorView], spec: SelectorSpec, initkwargs: Mapping[str, Any]
+) -> bool:
+    """Whether the page shows ``spec``'s rows by its Output: no file, no table, display on."""
+    return bool(
+        file_output(spec) is None
+        and initkwargs.get("display_rows", cls.display_rows)
+        and initkwargs.get("table_class", cls.table_class) is None
+    )
+
+
+def _check_shapes(label: str, spec: SelectorSpec) -> None:
+    """Refuse a shape a query string cannot spell: an object, or an array of non-scalars."""
+    for shape in spec.shapes:
+        items = shape.items
+        if shape.type == "object" or (
+            shape.type == "array" and (not isinstance(items, str) or items in _NOT_FLAT)
+        ):
+            raise ImproperlyConfigured(
+                f"{label} reads its spec's shapes from the query string, and the shape "
+                f"{shape.name!r} is {_spelled(shape)}, which a query string cannot spell: "
+                "declare it as a scalar or an array of scalars, or serve the spec on a "
+                "transport that takes JSON."
+            )
+
+
+def _spelled(shape: Parameter) -> str:
+    """``shape``'s type as a refusal names it."""
+    if shape.type == "object":
+        return "an object"
+    return (
+        "an array of objects" if not isinstance(shape.items, str) else f"an array of {shape.items}s"
+    )
+
+
+@checks.register(checks.Tags.urls)
+def _check_row_labels(app_configs: Any = None, **kwargs: Any) -> list[checks.CheckMessage]:
+    """``django_spec_html.W001`` for each routed selector page labelling its rows by a fallback."""
+    found: list[checks.CheckMessage] = []
+    if not getattr(settings, "ROOT_URLCONF", None):
+        return found
+    for callback in _routed(get_resolver().url_patterns):
+        view_class = getattr(callback, "view_class", None)
+        if not (isinstance(view_class, type) and issubclass(view_class, SpecSelectorView)):
+            continue
+        initkwargs = callback.view_initkwargs
+        label = view_class.__name__
+        declared = initkwargs.get("spec", view_class.spec)
+        for named, each in spec_candidates(
+            label, declared, initkwargs.get("specs", view_class.specs)
+        ):
+            spec = _selector(named, each)
+            if not _displays_rows(view_class, spec, initkwargs):
+                continue
+            chosen = fallback_label(spec, audience_projection_for_spec(spec))
+            if chosen is not None:
+                found.append(
+                    checks.Warning(
+                        f"{named} labels each row by {chosen!r}, the first CONTENT string "
+                        f"field of {spec_named(spec)}'s Output, since it marks no field "
+                        "FieldMarking.label().",
+                        hint=f"Mark the field naming a row FieldMarking.label(), {chosen!r} "
+                        "or another, to choose it and silence this warning.",
+                        obj=view_class,
+                        id="django_spec_html.W001",
+                    )
+                )
+    return found
+
+
+def _routed(patterns: Sequence[Any]) -> Iterator[Any]:
+    """Every view callback the URL patterns route to, into each include."""
+    for each in patterns:
+        if isinstance(each, URLResolver):
+            yield from _routed(each.url_patterns)
+        else:
+            yield each.callback
 
 
 def _selector(label: str, spec: Any) -> SelectorSpec:
