@@ -2276,9 +2276,12 @@ server's binding checks each bound value against what the spec declares to
 this request, and a bound value that declaration refuses is the host's
 <code>ImproperlyConfigured</code>; checking an asked question's keys lets a service ask
 for a key the spec declares to this request alone. What <code>as_view()</code> checks
-runs with no request, and reads them with no context: <code>route_kwargs</code>,
-<code>server_arguments</code>, so a bound name is declared to no call as well, and a list
-page's paging keys and table order field. So a check, a
+runs with no request. Most of it reads the declaration under a context stamped
+<code>"html"</code> and holding nothing else, so a <code>FilterSet</code> or Validator reading the
+stamp declares to it what it declares to every request: <code>route_kwargs</code>, a list
+page's paging keys and table order field, a <code>form_class</code> and a formset's row
+form, and a <code>SpecAction</code>'s parameter. <code>server_arguments</code> alone is read with no
+context, so a bound name is declared to no call. So a check, a
 condition, <code>form_kwargs</code> or the service declaring
 <a href="https://artui.github.io/django-service-specs/dispatching/"><code>call_context</code></a>
 reads what an earlier stage of the same request put there, and each request

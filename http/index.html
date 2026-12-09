@@ -988,8 +988,9 @@ called around the read take that dict too: <code>apply_server_arguments</code> c
 each bound value against what the spec declares to this call, so a value that
 declaration refuses is the host's <code>ImproperlyConfigured</code>, and the asked-input
 check lets a service ask for a key the spec declares to this call alone. The
-views' <code>as_view()</code> checks of <code>route_kwargs</code> and <code>server_arguments</code> run with no
-request, and read the parameters with no context.</p>
+views' <code>as_view()</code> checks run with no request: the check of <code>route_kwargs</code>
+reads the parameters under a context stamped <code>"html"</code> and holding nothing else,
+and the check of <code>server_arguments</code> reads them with no context.</p>
 <p>The answer:</p>
 <ul>
 <li><strong>A not-found result</strong> is 404, <code>{"detail": "Not found."}</code>.</li>
@@ -1394,9 +1395,12 @@ an action). A callable reads it with the kernel's <code>call_transport</code>, w
 <p>The selector answers only where the stamp is this package's. Another transport
 stamps its own name, and a caller that built no context stamps none, so
 <code>call_transport</code> answers <code>None</code> there and the selector finds nothing.</p>
-<p>The <code>as_view()</code> checks read a spec's declaration with no context at all, so
-<code>call_transport</code> is <code>None</code> there and <code>"html"</code> on every request, as <code>request</code>
-is (<a href="#what-the-request-carries">what the request carries</a>).</p>
+<p>The <code>as_view()</code> check of <code>route_kwargs</code> reads a spec's declaration under a
+context stamped <code>"html"</code> with no request, so <code>call_transport</code> is <code>"html"</code> there
+as on every request, and a declaration reading the stamp alone answers both
+alike; the check of <code>server_arguments</code> reads it with no context at all, so
+<code>call_transport</code> is <code>None</code> there
+(<a href="#what-the-request-carries">what the request carries</a>).</p>
 <p>The context also holds <code>format</code> and <code>action</code>, both <code>None</code> here: this package
 has neither. They are no call seeds, so a callable naming either is handed
 nothing from the context, as before; one reading <code>call_context</code> finds them as

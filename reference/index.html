@@ -5663,7 +5663,8 @@ methods it answers; anything else is 405. A request is:</p>
   pages exist, are the query the page read with the page key replaced,
   every filter kept, for a link's <code>?</code>.</li>
 <li><code>filter</code>: the spec's <code>filter_set</code>, a django-filter <code>FilterSet</code>,
-  bound to the query for display only, where the spec declares one.</li>
+  bound to the query for display only, where the spec declares one,
+  holding only the filters its <code>filters_for_call</code> declares to the page.</li>
 <li><code>shape_form</code>: where the spec declares <code>shapes</code>, each as an input
   of a GET form (<code>fields</code>: its <code>name</code>, <code>label</code>, <code>help</code>,
   <code>kind</code>, the <code>values</code> sent), and every other key the query held as

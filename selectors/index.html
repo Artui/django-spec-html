@@ -1113,7 +1113,7 @@ the form pages. The context holds <code>view</code> and <code>spec</code>, as ev
 </tr>
 <tr>
 <td><code>filter</code></td>
-<td>the spec's <code>filter_set</code>, bound to the query string</td>
+<td>the spec's <code>filter_set</code>, bound to the query string, holding the filters declared to the page</td>
 <td>the same</td>
 </tr>
 <tr>
@@ -1259,6 +1259,14 @@ so <code>filter.form.errors</code> is the refusal, and an error the form would h
 raised in words of its own is not shown twice. A refused query renders the
 page at its refusal's status - 400 for a value the reads refuse - with the
 messages in <code>errors</code> and no rows.</p>
+<p><strong>The form holds only the filters declared to the page.</strong> A <code>FilterSet</code> whose
+<code>filters_for_call</code> classmethod leaves a filter out under the <code>html</code> stamp
+(<code>call_transport(call_context) == HTML_TRANSPORT</code>) renders no field for it, a
+range filter's two keys alike, and dispatch refuses its key as unknown, as it
+would any key the spec does not declare. <code>as_view()</code> reads the same declaration:
+a <code>table_order_by_field</code> or a <code>route_kwargs</code> entry naming a filter left off
+the page is refused, and a paging key only a filter left off the page declares
+is served.</p>
 <p>The shipped page draws the form's fields with no errors beside them, and
 every message of a refusal in the results, so a page that swaps its results
 under htmx shows them too.</p>
