@@ -42,8 +42,10 @@ from django_service_specs import (
     Validated,
     ValidationContext,
     Validator,
+    call_transport,
 )
 
+from django_spec_html import HTML_TRANSPORT
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
 from django_spec_html.views.utils import SpecPageBase
@@ -1426,6 +1428,16 @@ class Declared(Validator):
         return dict(arguments)
 
 
+class PagesOffThePage(Shelving):
+    """Declares ``pages`` to every call but the page's."""
+
+    def parameters(self, *, call_context: dict[str, Any] | None = None) -> Parameters:
+        declared = super().parameters()
+        if call_context is not None and call_transport(call_context) == HTML_TRANSPORT:
+            return Parameters(tuple(each for each in declared if each.name != "pages"))
+        return declared
+
+
 def row_form_class_many_spec(validator: Any = None, **kwargs: Any) -> ServiceSpec:
     return ServiceSpec(
         service=Record(),
@@ -1654,6 +1666,12 @@ class TestAsViewRefusesPerRow:
             reads=Parameters.of(Parameter("shelf", "integer", required=True))
         )
         row_form_class_page(spec)
+
+    def test_a_row_field_the_validator_leaves_off_the_page(self) -> None:
+        assert refusal(row_form_class_many_spec(PagesOffThePage())) == (
+            "SpecFormSetView.form_class RowFormClassBookRow posts 'pages', which the spec does "
+            "not declare: it would reach dispatch as an unknown argument."
+        )
 
     def test_a_required_row_parameter_the_form_leaves_out(self) -> None:
         assert refusal(row_form_class_many_spec(), PagesOnlyRow) == (

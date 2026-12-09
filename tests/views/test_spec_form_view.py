@@ -66,10 +66,12 @@ from django_service_specs import (
     UntypedProviderWarning,
     ValidationContext,
     Validator,
+    call_transport,
     string_lengths,
     update_from_input,
 )
 
+from django_spec_html import HTML_TRANSPORT
 from django_spec_html.http.unsupported_media_type import UnsupportedMediaType
 from django_spec_html.views import utils as views_utils
 from django_spec_html.views.spec_form_view import SpecFormView
@@ -5058,7 +5060,27 @@ class CataloguedBook:
     pages: int | None = None
 
 
+class PagesOffThePage(Declared):
+    """Declares ``pages`` to every call but the page's."""
+
+    def parameters(self, *, call_context: dict[str, Any] | None = None) -> Parameters:
+        if call_context is not None and call_transport(call_context) == HTML_TRANSPORT:
+            return Parameters(tuple(each for each in self.declared if each.name != "pages"))
+        return self.declared
+
+
 class TestAsViewRefuses:
+    def test_a_field_the_validator_leaves_off_the_page(self) -> None:
+        spec = form_class_book_spec(
+            PagesOffThePage(
+                Parameter("title", "string", required=True), Parameter("pages", "integer")
+            )
+        )
+        assert refusal(spec, BookForm) == (
+            "SpecFormView.form_class BookForm posts 'pages', which the spec does not "
+            "declare: it would reach dispatch as an unknown argument."
+        )
+
     def test_a_form_the_wire_read_cannot_carry(self) -> None:
         message = refusal(form_class_book_spec(), SplitForm)
         assert message.startswith("SpecFormView.form_class SplitForm cannot be read off a post: ")
