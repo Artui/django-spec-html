@@ -12,12 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FilterSet` whose `filters_for_call` (kernel 0.41.0) leaves a filter out under the `html`
   stamp no longer renders a field for it, whose submit dispatch refused as unknown; a
   range filter's field goes with both its keys. The checks `as_view()` makes read the
-  same declaration, through a call context stamped `html` with no request: a
-  `table_order_by_field` naming a filter left off the page is refused, a paging key only
-  such a filter declares is served, a `form_class` of `SpecFormView` or `SpecFormSetView`
-  posting a field the Validator leaves off the page is refused as undeclared, and a
-  `SpecAction` filling a target selector's filter left off the page is refused as a
-  parameter the selector does not read.
+  same declaration, through a call context stamped `html` with no request, save the
+  kernel's `server_arguments` check, which reads none: a `table_order_by_field` or a
+  `route_kwargs` entry (on the pages and the JSON views) naming a filter left off the page
+  is refused, a paging key only such a filter declares is served, a `form_class` of
+  `SpecFormView` or `SpecFormSetView` posting a field the Validator leaves off the page is
+  refused as undeclared, and a `SpecAction` filling a target selector's filter left off
+  the page is refused as a parameter the selector does not read.
 
 ### Changed
 - **The kernel floor is `django-service-specs>=0.41.0`**, the release that declares a

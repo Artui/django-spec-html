@@ -337,7 +337,7 @@ def check_request_hooks(
             )
     route_kwargs = _configured(view_class, initkwargs, "route_kwargs")
     if route_kwargs is not None:
-        route_arguments(spec, None, route_kwargs=route_kwargs)
+        route_arguments(spec, None, route_kwargs=route_kwargs, call_context=html_stamp())
     server = _configured(view_class, initkwargs, "server_arguments")
     if server is not None:
         check_server_arguments(

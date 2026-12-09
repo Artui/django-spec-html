@@ -313,6 +313,12 @@ class TestAsView:
 
         assert "every header link sends 'o', which the spec does not declare" in str(refused.value)
 
+    def test_a_route_kwarg_naming_a_filter_left_off_the_page_is_refused(self) -> None:
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=listing(filter_set=PerCall), route_kwargs=("span_min",))
+
+        assert "route_kwargs allows span_min, which the spec does not declare" in str(refused.value)
+
     def test_a_prefixed_table_s_order_field_is_read_with_its_prefix(self) -> None:
         # django-tables2 links a header as ``<Meta.prefix><order_by_field>``,
         # so a prefixed table's links would each be refused as an unknown

@@ -158,8 +158,9 @@ messages in `errors` and no rows.
 (`call_transport(call_context) == HTML_TRANSPORT`) renders no field for it, a
 range filter's two keys alike, and dispatch refuses its key as unknown, as it
 would any key the spec does not declare. `as_view()` reads the same declaration:
-a `table_order_by_field` naming a filter left off the page is refused, and a
-filter left off it cannot take a paging key.
+a `table_order_by_field` or a `route_kwargs` entry naming a filter left off
+the page is refused, and a paging key only a filter left off the page declares
+is served.
 
 The shipped page draws the form's fields with no errors beside them, and
 every message of a refusal in the results, so a page that swaps its results
