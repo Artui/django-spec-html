@@ -106,6 +106,11 @@ def html_call_context(request: HttpRequest, view: Any) -> dict[str, Any]:
     return build_call_context(HTML_TRANSPORT, request=request, view=view)
 
 
+def html_stamp() -> dict[str, Any]:
+    """Return a fresh call context stamped ``html`` with no call under way, for a setup check."""
+    return build_call_context(HTML_TRANSPORT)
+
+
 def refusal_status(refused: DispatchError | ServiceError) -> int:
     """The status ``REFUSAL_STATUSES`` answers ``refused`` with."""
     return next(status for kind, status, _ in REFUSAL_STATUSES if isinstance(refused, kind))

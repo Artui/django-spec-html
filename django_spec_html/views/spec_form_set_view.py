@@ -30,6 +30,7 @@ from django_service_specs import (
 
 from django_spec_html.http.add_argument_errors import add_argument_errors
 from django_spec_html.http.route_arguments import route_arguments
+from django_spec_html.http.utils import html_stamp
 from django_spec_html.views.utils import (
     Served,
     SpecPageBase,
@@ -468,7 +469,7 @@ def _check_row_form(label: str, spec: ServiceSpec, form_class: Any) -> None:
                 f"FormValidator; got {type(validator).__name__}."
             )
         return
-    rows = _rows_parameters(spec, spec.parameters())
+    rows = _rows_parameters(spec, spec.parameters(call_context=html_stamp()))
     posted = checked_page_form(label, validator, form_class, rows)
     filled = server_owned_keys(spec)
     if spec.collection_selector_spec is not None:

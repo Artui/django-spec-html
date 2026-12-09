@@ -52,7 +52,7 @@ the form pages. The context holds `view` and `spec`, as every page's does, and:
 | `row` | - | the one row |
 | `page` | the kernel's `OutputPage`: `page`, `limit`, `total`, `total_pages`, `has_next`, and `items`, which is `rows` | - |
 | `previous_page_query`, `next_page_query` | the query string of each neighbouring page, where it exists | - |
-| `filter` | the spec's `filter_set`, bound to the query string | the same |
+| `filter` | the spec's `filter_set`, bound to the query string, holding the filters declared to the page | the same |
 | `shape_form` | the spec's [shapes](#shapes) as a GET form's inputs, where it declares any | the same |
 | `row_displays` | each row with its `label` or `pairs`, as its Output marks it | the same |
 | `table` | the `table_class` table, where one is set | the same |
@@ -152,6 +152,14 @@ so `filter.form.errors` is the refusal, and an error the form would have
 raised in words of its own is not shown twice. A refused query renders the
 page at its refusal's status - 400 for a value the reads refuse - with the
 messages in `errors` and no rows.
+
+**The form holds only the filters declared to the page.** A `FilterSet` whose
+`filters_for_call` classmethod leaves a filter out under the `html` stamp
+(`call_transport(call_context) == HTML_TRANSPORT`) renders no field for it, a
+range filter's two keys alike, and dispatch refuses its key as unknown, as it
+would any key the spec does not declare. `as_view()` reads the same declaration:
+a `table_order_by_field` naming a filter left off the page is refused, and a
+filter left off it cannot take a paging key.
 
 The shipped page draws the form's fields with no errors beside them, and
 every message of a refusal in the results, so a page that swaps its results

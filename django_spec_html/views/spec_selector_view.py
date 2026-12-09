@@ -43,6 +43,7 @@ from django_spec_html.http.utils import (
     check_request_hooks,
     checked_spec,
     file_response,
+    html_stamp,
     refusal_outcome,
     refusal_status,
     spec_candidates,
@@ -124,7 +125,8 @@ class SpecSelectorView(SpecRequestBase):
       pages exist, are the query the page read with the page key replaced,
       every filter kept, for a link's ``?``.
     - ``filter``: the spec's ``filter_set``, a django-filter ``FilterSet``,
-      bound to the query for display only, where the spec declares one.
+      bound to the query for display only, where the spec declares one,
+      holding only the filters its ``filters_for_call`` declares to the page.
     - ``shape_form``: where the spec declares ``shapes``, each as an input
       of a GET form (``fields``: its ``name``, ``label``, ``help``,
       ``kind``, the ``values`` sent), and every other key the query held as
@@ -325,6 +327,7 @@ class SpecSelectorView(SpecRequestBase):
         form: Any = None
         if spec.filter_set is not None:
             context["filter"] = filters = spec.filter_set(data=query, request=request)
+            _keep_declared(spec, filters, served.call_context)
             form = filters.form
             without_errors(form)
         try:
@@ -692,7 +695,11 @@ def _check_paging(label: str, spec: SelectorSpec, configured: Mapping[str, Any])
         )
     if spec.kind is not SelectorKind.LIST:
         return
-    taken = sorted(name for name in (page_kwarg, size_kwarg) if name in spec.parameters().names())
+    taken = sorted(
+        name
+        for name in (page_kwarg, size_kwarg)
+        if name in spec.parameters(call_context=html_stamp()).names()
+    )
     if taken:
         raise ImproperlyConfigured(
             f"{label} pages by {', '.join(taken)}, which the spec declares as a parameter: the "
@@ -715,7 +722,7 @@ def _check_table(label: str, spec: SelectorSpec, table_class: Any, order_by_fiel
     if order_by_field is None:
         return
     key = f"{getattr(getattr(table_class, '_meta', None), 'prefix', '') or ''}{order_by_field}"
-    if key in spec.parameters().names():
+    if key in spec.parameters(call_context=html_stamp()).names():
         return
     raise ImproperlyConfigured(
         f"{label}.table_order_by_field is {order_by_field!r}, so every header link sends "
@@ -724,6 +731,16 @@ def _check_table(label: str, spec: SelectorSpec, table_class: Any, order_by_fiel
         "parameter, such as its filter set's OrderingFilter, less any prefix "
         "the table's Meta sets."
     )
+
+
+def _keep_declared(spec: SelectorSpec, filters: Any, call_context: dict[str, Any]) -> None:
+    """Take off ``filters`` each filter none of whose keys the call declares, before its form."""
+    declared = spec.parameters(call_context=call_context).names()
+    for name, filter_obj in tuple(filters.filters.items()):
+        suffixes = getattr(getattr(filter_obj.field_class, "widget", None), "suffixes", None)
+        keys = [f"{name}_{each}" for each in suffixes or ()] or [name]
+        if not any(key in declared for key in keys):
+            del filters.filters[name]
 
 
 def _is_key(name: Any) -> bool:
