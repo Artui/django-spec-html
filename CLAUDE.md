@@ -45,6 +45,7 @@ last shipped in kernel 0.5.1. Two positions follow from the move:
 | `make messages` | Regenerate the source catalog `locale/en/LC_MESSAGES/django.po` (needs GNU gettext) |
 | `make messages-check` | Fail if the committed source catalog is not what `make messages` writes (CI runs this) |
 | `make release-bump VERSION=X.Y.Z` | Rewrite the version and promote the changelog section |
+| `RELEASE_BRANCH=release/X.Y.Z make release-check-branch` | Refuse a release branch whose version file, CHANGELOG heading or tag does not name X.Y.Z |
 
 ## Structural rules
 
@@ -248,6 +249,11 @@ so an ordinary merge costs nothing. That guard is why the tag list starts at
 `v0.0.0`, a version never published: a repository with no tags reads its
 version as unreleased on the first push to `main` and runs a real release
 attempt. `0.1.0` is the first version on PyPI.
+
+A PR from `release/X.Y.Z` (a suffix, `release/X.Y.Z-anything`, is allowed) runs
+`make release-check-branch` in CI (the `release branch version` job): it fails until
+`version.py` reads X.Y.Z, CHANGELOG.md has a `## [X.Y.Z]` section and `vX.Y.Z` is not yet
+tagged, since a merge without the bump releases nothing.
 
 Publishing goes through a PyPI Trusted Publisher that names this repo, the
 workflow `release.yml` and the environment `pypi`. It lives on PyPI rather than
