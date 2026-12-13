@@ -37,6 +37,7 @@ from django_service_specs import (
 from django_spec_html.http.add_argument_errors import add_argument_errors
 from django_spec_html.http.route_arguments import route_arguments
 from django_spec_html.http.utils import (
+    html_stamp,
     server_names,
 )
 from django_spec_html.views.utils import (
@@ -873,7 +874,7 @@ def _check_form_class(
     server: ServerArguments | None,
 ) -> None:
     """Refuse a ``form_class`` whose post dispatch would refuse, a provider's keys filled."""
-    declared = spec.parameters()
+    declared = spec.parameters(call_context=html_stamp())
     posted = checked_page_form(label, spec.validator, form_class, declared)
     filled = provider_reached(spec) | server_owned_keys(spec) | server_names(server)
     _, fields = route_captures(spec, declared.names())

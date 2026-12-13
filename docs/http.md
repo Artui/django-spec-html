@@ -58,8 +58,9 @@ called around the read take that dict too: `apply_server_arguments` checks
 each bound value against what the spec declares to this call, so a value that
 declaration refuses is the host's `ImproperlyConfigured`, and the asked-input
 check lets a service ask for a key the spec declares to this call alone. The
-views' `as_view()` checks of `route_kwargs` and `server_arguments` run with no
-request, and read the parameters with no context.
+views' `as_view()` checks run with no request: the check of `route_kwargs`
+reads the parameters under a context stamped `"html"` and holding nothing else,
+and the check of `server_arguments` reads them with no context.
 
 The answer:
 
@@ -408,9 +409,12 @@ The selector answers only where the stamp is this package's. Another transport
 stamps its own name, and a caller that built no context stamps none, so
 `call_transport` answers `None` there and the selector finds nothing.
 
-The `as_view()` checks read a spec's declaration with no context at all, so
-`call_transport` is `None` there and `"html"` on every request, as `request`
-is ([what the request carries](#what-the-request-carries)).
+The `as_view()` check of `route_kwargs` reads a spec's declaration under a
+context stamped `"html"` with no request, so `call_transport` is `"html"` there
+as on every request, and a declaration reading the stamp alone answers both
+alike; the check of `server_arguments` reads it with no context at all, so
+`call_transport` is `None` there
+([what the request carries](#what-the-request-carries)).
 
 The context also holds `format` and `action`, both `None` here: this package
 has neither. They are no call seeds, so a callable naming either is handed

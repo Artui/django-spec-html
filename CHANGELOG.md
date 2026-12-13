@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] — 2026-12-09
+
+### Fixed
+- **A selector page's filter form holds only the filters declared to the page.** A
+  `FilterSet` whose `filters_for_call` (kernel 0.41.0) leaves a filter out under the `html`
+  stamp no longer renders a field for it, whose submit dispatch refused as unknown; a
+  range filter's field goes with both its keys. The checks `as_view()` makes read the
+  same declaration, through a call context stamped `html` with no request, save the
+  kernel's `server_arguments` check, which reads none: a `table_order_by_field` or a
+  `route_kwargs` entry (on the pages and the JSON views) naming a filter left off the page
+  is refused, a paging key only such a filter declares is served, a `form_class` of
+  `SpecFormView` or `SpecFormSetView` posting a field the Validator leaves off the page is
+  refused as undeclared, and a `SpecAction` filling a target selector's filter left off
+  the page is refused as a parameter the selector does not read.
+
+### Changed
+- **The kernel floor is `django-service-specs>=0.41.0`**, the release that declares a
+  `FilterSet`'s filters per call.
+
 ## [0.18.0] — 2026-12-01
 
 ### Added
@@ -1083,7 +1102,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/Artui/django-spec-html/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Artui/django-spec-html/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/Artui/django-spec-html/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/Artui/django-spec-html/compare/v0.15.0...v0.16.0

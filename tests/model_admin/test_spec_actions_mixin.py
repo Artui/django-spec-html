@@ -7,6 +7,7 @@ import types
 import warnings
 from typing import Any
 
+import django_filters
 import pytest
 from django import forms
 from django.contrib import admin, messages
@@ -30,8 +31,10 @@ from django_service_specs import (
     SelectorSpec,
     ServiceSpec,
     Unrestricted,
+    call_transport,
 )
 
+from django_spec_html import HTML_TRANSPORT
 from django_spec_html.model_admin.spec_actions_mixin import SpecActionsMixin
 from django_spec_html.types.spec_action import SpecAction
 from django_spec_html.views.utils import SpecPageBase
@@ -66,6 +69,26 @@ def archive_all(*, collection: QuerySet[Note]) -> int:
 def own_notes(*, pks: list[int], user: Any) -> QuerySet[Note]:
     # The selector decides the set: the selected keys, narrowed to the principal's own rows.
     return Note.objects.filter(pk__in=pks, owner=user)
+
+
+class NumberIn(django_filters.BaseInFilter, django_filters.NumberFilter): ...
+
+
+class PksOffThePage(django_filters.FilterSet):
+    """Declares ``pks`` to every call but the page's."""
+
+    title = django_filters.CharFilter()
+    pks = NumberIn(field_name="pk")
+
+    class Meta:
+        model = Note
+        fields: list[str] = []
+
+    @classmethod
+    def filters_for_call(cls, *, call_context: dict[str, Any]) -> tuple[str, ...]:
+        if call_transport(call_context) == HTML_TRANSPORT:
+            return ("title",)
+        return tuple(cls.base_filters)
 
 
 class TitleForm(forms.Form):
@@ -877,6 +900,26 @@ class TestTheDeclaration:
             (
                 (
                     SpecAction(
+                        "all",
+                        ServiceSpec(
+                            service=archive_all,
+                            permissions=[Unrestricted()],
+                            collection_selector_spec=SelectorSpec(
+                                kind=SelectorKind.LIST,
+                                selector=lambda: Note.objects.all(),
+                                filter_set=PksOffThePage,
+                            ),
+                        ),
+                        "All",
+                        "pks",
+                    ),
+                ),
+                "Declared.spec_actions['all']: the admin fills 'pks', which the spec's target "
+                "selector does not read; it reads title.",
+            ),
+            (
+                (
+                    SpecAction(
                         "archive",
                         archive_spec,
                         "Archive",
@@ -898,6 +941,7 @@ class TestTheDeclaration:
             "a-parameter-not-read",
             "a-selector-reading-nothing",
             "a-selection-that-is-not-a-list",
+            "a-filter-left-off-the-page",
             "keywords-the-admin-answers",
         ],
     )

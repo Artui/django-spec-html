@@ -34,7 +34,7 @@ from django_service_specs import (
 )
 
 from django_spec_html.http.request_principal import request_principal
-from django_spec_html.http.utils import html_call_context
+from django_spec_html.http.utils import html_call_context, html_stamp
 from django_spec_html.types.spec_action import SpecAction
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_view import SpecFormView
@@ -378,9 +378,10 @@ def _check_declaration(
             f"{where}: an admin action acts on one row or on the selected rows, and the spec "
             "declares neither an instance_selector_spec nor a collection_selector_spec."
         )
-    read = selector.reads.get(action.parameter)
+    declared = selector.parameters(call_context=html_stamp()).names()
+    read = selector.reads.get(action.parameter) if action.parameter in declared else None
     if read is None:
-        reads = ", ".join(sorted(selector.reads.names())) or "nothing"
+        reads = ", ".join(sorted(selector.reads.names() & declared)) or "nothing"
         raise ImproperlyConfigured(
             f"{where}: the admin fills {action.parameter!r}, which the spec's target selector "
             f"does not read; it reads {reads}."

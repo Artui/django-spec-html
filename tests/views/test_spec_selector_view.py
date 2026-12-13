@@ -58,8 +58,10 @@ from django_service_specs import (
     ServiceValidationError,
     SpecRegistry,
     UnknownArguments,
+    call_transport,
 )
 
+from django_spec_html import HTML_TRANSPORT
 from django_spec_html.http.unsupported_media_type import UnsupportedMediaType
 from django_spec_html.http.utils import REFUSAL_STATUSES, refusal_outcome, refusal_status
 from django_spec_html.types.outcome import Outcome
@@ -110,6 +112,24 @@ class TitleFilters(django_filters.FilterSet):
     class Meta:
         model = Note
         fields: list[str] = []
+
+
+class PerCall(TitleFilters):
+    """Declares ``title`` and the ``near`` range to the page, every filter to any other call."""
+
+    span = django_filters.RangeFilter(field_name="pk")
+    near = django_filters.RangeFilter(field_name="pk")
+    o = django_filters.OrderingFilter(fields=("title",))
+
+    @classmethod
+    def filters_for_call(cls, *, call_context: dict[str, Any]) -> tuple[str, ...]:
+        if call_transport(call_context) == HTML_TRANSPORT:
+            return ("title", "near")
+        return tuple(cls.base_filters)
+
+
+class PagedPerCall(PerCall):
+    page = django_filters.NumberFilter(field_name="pk")
 
 
 def listing(**fields: Any) -> SelectorSpec:
@@ -242,6 +262,13 @@ class TestAsView:
             f"SpecSelectorView pages by {declared}, which the spec declares as a parameter"
         )
 
+    def test_a_paging_key_only_a_filter_left_off_the_page_declares_is_served(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        response = served(listing(filter_set=PagedPerCall), "page=1", user=ada)
+
+        assert titles(response) == [note.title for note in notes]
+
     def test_a_paging_key_renamed_away_from_the_parameter_is_served(
         self, ada: Any, notes: list[Note]
     ) -> None:
@@ -277,6 +304,20 @@ class TestAsView:
             "parameter, such as its filter set's OrderingFilter, less any prefix the table's "
             "Meta sets."
         )
+
+    def test_a_table_order_by_field_a_filter_left_off_the_page_reads_is_refused(self) -> None:
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(
+                spec=listing(filter_set=PerCall), table_class=object, table_order_by_field="o"
+            )
+
+        assert "every header link sends 'o', which the spec does not declare" in str(refused.value)
+
+    def test_a_route_kwarg_naming_a_filter_left_off_the_page_is_refused(self) -> None:
+        with pytest.raises(ImproperlyConfigured) as refused:
+            SpecSelectorView.as_view(spec=listing(filter_set=PerCall), route_kwargs=("span_min",))
+
+        assert "route_kwargs allows span_min, which the spec does not declare" in str(refused.value)
 
     def test_a_prefixed_table_s_order_field_is_read_with_its_prefix(self) -> None:
         # django-tables2 links a header as ``<Meta.prefix><order_by_field>``,
@@ -1108,6 +1149,31 @@ class TestFilters:
         assert titles(response) == ["note 3"]
         body = response.content.decode()
         assert 'name="title" value="3"' in body
+
+    def test_a_filter_left_off_the_page_renders_no_field(self, ada: Any, notes: list[Note]) -> None:
+        # Unrendered: a range filter's widget template needs django_filters installed.
+        response = served(
+            listing(filter_set=PerCall), f"title=note&near_min={notes[2].pk}", user=ada
+        )
+
+        assert response.status_code == 200
+        assert list(response.context_data["filter"].form.fields) == ["title", "near"]
+        assert titles(response) == ["note 3", "note 4", "note 5"]
+
+    def test_a_filter_left_off_the_page_is_refused_on_the_form_s_non_field_errors(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        response = served(
+            listing(filter_set=PerCall),
+            "archived=true",
+            user=ada,
+            unknown_arguments=UnknownArguments.REJECT,
+        )
+
+        assert response.status_code == 400
+        form = response.context_data["filter"].form
+        assert "archived" not in form.fields
+        assert form.non_field_errors() == ["archived: Unknown argument."]
 
     @pytest.mark.skipif(
         django.VERSION < (5, 0), reason="Django 4.2 reads only a list or tuple as a choice group"
