@@ -316,6 +316,22 @@ class ScopedByContextAdmin(SpecActionsMixin, admin.ModelAdmin):
             "Archive this %(verbose_name)s",
             "pk",
         ),
+        SpecAction(
+            "many",
+            ServiceSpec(
+                service=archive_all,
+                permissions=[ReadsTheView()],
+                context_arguments=ContextArguments(
+                    parameters=Parameters.of(Parameter("group", "integer", required=True)),
+                    build=lambda: {"view": object()},
+                ),
+                collection_selector_spec=SelectorSpec(
+                    kind=SelectorKind.LIST, selector=own_notes, reads=PKS
+                ),
+            ),
+            "Archive these",
+            "pks",
+        ),
     )
 
 
@@ -482,6 +498,20 @@ class TestASpecBuildingItsContext:
         page = client(editor).get(f"{url}?group=1")
         assert page.status_code == 200
         assert "scope_only" not in page.context_data
+
+    def test_a_bulk_action_keeps_its_selection_through_the_scope_page(
+        self, editor: Any, note: Note
+    ) -> None:
+        url = reverse("context_admin:dispatch_app_note_many")
+        scope = client(editor).get(f"{url}?pks={note.pk}")
+        assert scope.context_data["scope_only"] is True
+        assert (("pks", str(note.pk))) in scope.context_data["kept"]
+        shown = client(editor).get(f"{url}?pks={note.pk}&group=1")
+        assert shown.status_code == 200
+        assert list(shown.context_data["target"]) == [note]
+        done = client(editor).post(f"{url}?pks={note.pk}", {"group": "1"})
+        assert done.status_code == 302
+        assert Note.objects.get().archived is True
 
 
 class TestTheDropdownEntry:

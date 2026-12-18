@@ -802,6 +802,11 @@ scope, the posted form on a post, the query string on a GET, the page runs the w
 page lists the scope's fields ahead of the spec's own; the confirmation page reposts the scope
 it was given as hidden fields, under `scope_inputs`.
 
+The scope's fields are read by the form that renders them, so a boolean is a checkbox. The scope
+page ships as `django_spec_html/spec_scope.html`, which `template_name` does not change, and
+keeps every other query key as a hidden input; a selector's filter form carries the scope too.
+Give a scope argument a scalar type: an array has no field to read it.
+
 A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
 `PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:
 make `build` look the row up in the caller's own rows, `get_object_or_404(Shelf.objects.filter(owner=user), pk=...)`,

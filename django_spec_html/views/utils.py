@@ -85,7 +85,6 @@ from django_service_specs import (
     dispatch,
     enforce_affordances,
     file_output,
-    flat_arguments,
     present,
     project_payload,
     resolve_seeds,
@@ -261,7 +260,13 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
     ) -> HttpResponse:
         """The scope's own form, answered before any check runs: the page waits for its scope."""
         form = scope_form(spec, scope)
-        context = self.get_context_data(form=form, scope_only=True)
+        kept = [
+            (name, value)
+            for name, values in self.request.GET.lists()
+            if name not in scope_names(spec)
+            for value in values
+        ]
+        context = self.get_context_data(form=form, scope_only=True, kept=kept)
         return self.response_class(
             request=self.request,
             template=_SCOPE_TEMPLATE,
@@ -989,19 +994,23 @@ def _found(
 
 
 def scope_read(spec: ServiceSpec | SelectorSpec, data: Mapping[str, Any]) -> dict[str, Any]:
-    """The ``context_arguments`` ``data`` carries, coerced; empty when none reads."""
-    context = spec.context_arguments
-    if context is None:
+    """The ``context_arguments`` ``data`` carries, read by the fields that render them."""
+    if not scope_names(spec) & data.keys():
         return {}
-    try:
-        return coerce_flat(context.parameters, flat_arguments(context.parameters, data))  # ty: ignore[invalid-argument-type]
-    except InvalidArguments:
+    form = scope_form(spec, {}, data=data)
+    if not form.is_valid():
         return {}
+    return {name: value for name, value in form.cleaned_data.items() if value not in (None, "")}
 
 
-def scope_form(spec: ServiceSpec | SelectorSpec, scope: Mapping[str, Any]) -> forms.Form:
-    """A form of the spec's ``context_arguments``, each prefilled from ``scope``."""
-    form = forms.Form(initial=dict(scope))
+def scope_form(
+    spec: ServiceSpec | SelectorSpec,
+    scope: Mapping[str, Any],
+    *,
+    data: Mapping[str, Any] | None = None,
+) -> forms.Form:
+    """A form of the spec's ``context_arguments``, prefilled from ``scope``, bound to ``data``."""
+    form = forms.Form(data=data, initial=dict(scope))
     form.fields.update(scope_fields(spec))
     return form
 

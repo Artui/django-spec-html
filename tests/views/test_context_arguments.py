@@ -6,7 +6,7 @@ from typing import Any
 import pytest
 from django import forms
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404
 from django.urls import path
 from django_service_specs import (
@@ -21,11 +21,12 @@ from django_service_specs import (
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
+from django_spec_html.views.utils import scope_missing, scope_read
 from tests.dispatch.utils import OPEN, make_user
 from tests.dispatch_app.models import Note
 from tests.http.utils import FACTORY, signed_in
 from tests.views.test_spec_confirm_view import ONE_NOTE, archive
-from tests.views.test_spec_selector_view import listing, shown
+from tests.views.test_spec_selector_view import TitleFilters, listing, shown
 
 pytestmark = pytest.mark.django_db
 
@@ -37,6 +38,8 @@ ASKED: list[str] = []
 def shelf_view(*, user: Any, arguments: Any) -> dict[str, Any]:
     BUILT.append(arguments["shelf"])
     shelf = get_object_or_404(Note.objects.filter(owner=user), pk=arguments["shelf"])
+    if shelf.title == "Forbidden":
+        raise PermissionDenied
     return {"view": types.SimpleNamespace(kwargs={"shelf": shelf})}
 
 
@@ -202,3 +205,91 @@ def test_a_formset_page_is_named_as_left_out() -> None:
     )
     with pytest.raises(ImproperlyConfigured, match="context_arguments"):
         SpecFormSetView.as_view(spec=spec, success_url="/done/")
+
+
+class TestTheScopeIsReadByItsFields:
+    SPEC = ServiceSpec(
+        service=archive,
+        permissions=OPEN,
+        instance_selector_spec=ONE_NOTE,
+        context_arguments=ContextArguments(
+            parameters=Parameters.of(
+                Parameter("n", "integer", required=True), Parameter("flag", "boolean")
+            ),
+            build=lambda: {},
+        ),
+    )
+
+    def test_a_ticked_box_and_an_unticked_one_both_read(self) -> None:
+        assert scope_read(self.SPEC, QueryDict("n=1&flag=on")) == {"n": 1, "flag": True}
+        assert scope_read(self.SPEC, QueryDict("n=1")) == {"n": 1, "flag": False}
+
+    def test_a_value_that_does_not_read_is_no_scope(self) -> None:
+        assert scope_read(self.SPEC, QueryDict("n=abc&flag=on")) == {}
+        assert scope_read(self.SPEC, QueryDict("flag=on")) == {}
+
+    def test_an_optional_argument_is_never_demanded(self) -> None:
+        optional = ServiceSpec(
+            service=archive,
+            permissions=OPEN,
+            instance_selector_spec=ONE_NOTE,
+            context_arguments=ContextArguments(
+                parameters=Parameters.of(Parameter("n", "integer")), build=lambda: {}
+            ),
+        )
+        assert scope_missing(optional, {}) is False
+        assert scope_missing(self.SPEC, {}) is True
+
+
+class TestTheScopeTravelsWithThePage:
+    def test_the_scope_page_keeps_every_other_key(self, ada: Any, note: Note) -> None:
+        response = rendered(confirm()(signed_in(FACTORY.get("/?next=/done/"), ada), pk=note.pk))
+        assert ("next", "/done/") in response.context_data["kept"]
+        assert '<input type="hidden" name="next" value="/done/">' in response.content.decode()
+
+    def test_the_confirmation_reposts_the_scope_as_hidden_fields(
+        self, ada: Any, note: Note
+    ) -> None:
+        response = rendered(
+            confirm()(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada), pk=note.pk)
+        )
+        assert f'<input type="hidden" name="shelf" value="{note.pk}">' in response.content.decode()
+
+    def test_a_filter_form_keeps_the_scope(self, ada: Any, note: Note) -> None:
+        spec = listing(
+            context_arguments=SHELF, filter_set=TitleFilters, selector=lambda: Note.objects.all()
+        )
+        response = shown(spec, f"shelf={note.pk}", user=ada)
+        assert f'<input type="hidden" name="shelf" value="{note.pk}">' in response.content.decode()
+
+    def test_a_post_that_does_not_commit_reads_its_scope_from_the_body(
+        self, ada: Any, note: Note
+    ) -> None:
+        view = SpecFormView.as_view(
+            spec=FORM, success_url="/done/", route_kwargs=("pk",), commit_button="go"
+        )
+        data = {"shelf": str(note.pk), "title": "Fresh"}
+        response = rendered(view(signed_in(FACTORY.post("/", data), ada), pk=note.pk))
+        assert "scope_only" not in response.context_data
+        assert Note.objects.get().title == "Buy milk"
+
+    def test_a_refused_post_reposts_the_scope_it_carried(self, ada: Any, note: Note) -> None:
+        data = {"shelf": str(note.pk), "title": ""}
+        response = rendered(form_page()(signed_in(FACTORY.post("/", data), ada), pk=note.pk))
+        assert response.status_code == 400
+        assert response.context_data["scope_inputs"] == [("shelf", note.pk)]
+
+
+class TestRefusals:
+    def test_a_build_refusing_answers_forbidden(self, ada: Any) -> None:
+        shelf = Note.objects.create(owner=ada, title="Forbidden")
+        with pytest.raises(PermissionDenied):
+            confirm()(signed_in(FACTORY.get(f"/?shelf={shelf.pk}"), ada), pk=shelf.pk)
+
+    def test_an_actions_page_serves_a_scoped_sibling(self, ada: Any, note: Note) -> None:
+        plain = ServiceSpec(service=archive, permissions=OPEN, instance_selector_spec=ONE_NOTE)
+        view = SpecConfirmView.as_view(
+            actions={"plain": plain, "scoped": CONFIRM}, success_url="/done/", route_kwargs=("pk",)
+        )
+        response = rendered(view(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada), pk=note.pk))
+        assert response.status_code == 200

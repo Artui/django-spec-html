@@ -30,7 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with none of the scope renders the scope's own fields and runs no check or `build`; once it
   carries one (the posted form, or the query string on a GET), the page locates the row
   through the kernel's `resolve_target`, so `build` is asked once per request and its seeds
-  reach the checks and the call. The form page lists the scope's fields ahead of the
+  reach the checks and the call. The scope page keeps the request's other query keys, and a
+  selector's filter form carries the scope. The form page lists the scope's fields ahead of the
   spec's own, the confirmation page reposts the scope as hidden fields. A scope with no row
   answers 404 and a `build` that refuses answers as the kernel's refusal rows do; scope
   `build`'s lookup to the caller's own rows, so a row the caller cannot see answers as one

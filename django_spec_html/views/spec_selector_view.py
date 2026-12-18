@@ -427,6 +427,9 @@ class SpecSelectorView(SpecRequestBase):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Django's context - ``view``, and ``extra_context`` - with the ``spec`` served."""
         kwargs.setdefault("spec", self._checked_spec)
+        if self._checked_spec.context_arguments is not None:
+            scope = scope_read(self._checked_spec, self.request.GET)
+            kwargs.setdefault("scope_inputs", list(scope.items()))
         return super().get_context_data(**kwargs)
 
     def served_spec(self) -> SelectorSpec:
