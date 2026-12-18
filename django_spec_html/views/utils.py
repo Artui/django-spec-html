@@ -80,6 +80,7 @@ from django_service_specs import (
     authorize_scope,
     authorize_target,
     check_arguments,
+    check_call,
     check_requested_input,
     coerce_flat,
     constraints_not_held,
@@ -1002,6 +1003,15 @@ def _found(
     arguments = with_binding(spec, merged, served)
     try:
         if spec.many and spec.collection_selector_spec is None:
+            if spec.context_arguments is not None:
+                opened = check_call(
+                    spec,
+                    principal=principal,
+                    arguments={**arguments, spec.many_argument: []},
+                    pool_seeds=served.seeds,
+                    call_context=served.call_context,
+                )
+                grant, seeds = opened[1], opened.seeds
             if ask_scope:
                 authorize_scope(
                     spec,

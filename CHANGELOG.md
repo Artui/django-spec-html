@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:
   404, a denial, as before. Kernel 0.47.0 raises it, a subclass of `ServiceNotFound`, when
   a `ContextArguments` build finds no row; the answer on the wire is unchanged.
-- **`SpecFormView`, `SpecConfirmView` and `SpecSelectorView` serve a spec declaring
+- **`SpecFormView`, `SpecConfirmView`, `SpecSelectorView` and `SpecFormSetView` serve a spec declaring
   `context_arguments`**, and the admin's object and bulk actions with them. A page asked
   with none of the scope renders the scope's own fields and runs no check or `build`; once it
   carries one (the posted form, or the query string on a GET), the page locates the row
@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `build`'s lookup to the caller's own rows, so a row the caller cannot see answers as one
   that is not there. A route may capture a scope argument: the page then does not ask for
   it, and a scope the request sends that differs from the capture is a 400.
-  `SpecFormSetView` leaves such a spec out and refuses it at `as_view()`.
+  The formset page takes one scope for the whole set, reposted as hidden fields beside its rows.
 
 ## [0.19.0] — 2026-12-09
 

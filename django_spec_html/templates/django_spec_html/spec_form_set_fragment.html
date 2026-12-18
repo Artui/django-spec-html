@@ -7,10 +7,10 @@ commit button comes first, so Enter in a field commits rather than adding a
 row, and the add button skips the browser's checks, since its post commits
 nothing; over htmx it posts into the rows and appends the one new row
 answered, inert without htmx. The URL to return to, where the view reads one,
-is posted again as a hidden input.
+is posted again as a hidden input, and so is a scope the spec's context_arguments read.
 {% endcomment %}{% if unavailable %}<p data-code="{{ unavailable.code }}">{{ unavailable.reason }}</p>{% endif %}
 <form method="post"{% if formset.is_multipart %} enctype="multipart/form-data"{% endif %}{% if code %} data-code="{{ code }}"{% endif %}>
-{% csrf_token %}{% if next %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ next }}">{% endif %}
+{% csrf_token %}{% for name, value in scope_inputs %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% if next %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ next }}">{% endif %}
 {{ formset.management_form }}
 <fieldset{% if unavailable %} disabled{% endif %}>
 {{ formset.non_form_errors }}

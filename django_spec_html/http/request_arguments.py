@@ -105,13 +105,17 @@ def request_arguments(
     field, for the closed argument set to refuse, and a file input left empty
     is no upload, so it is absent. Only a multipart body carries one.
 
-    **URL kwargs are merged last**, through ``coerce_flat`` as well since a
-    path segment with no converter is a string. The route wins a clash, as it
-    does in djangorestframework-services: a client-supplied value must not
-    move the route's scope, so ``/notes/4/`` with ``pk=9`` in its body is about
-    note 4. On a flat request the two are coerced together, so every refusal
-    comes back at once and a clashing client value the route replaced is
-    never refused. **A kwarg named like a field of the spec's Validator is no
+    **URL kwargs and the sent arguments are merged by the kernel's**
+    [`merge_sources`][django_service_specs.sources.merge_sources.merge_sources],
+    the route's kwargs through ``coerce_flat`` as well since a path segment
+    with no converter is a string. A capture the spec does not declare is
+    dropped, not refused. **A capture and a sent value of the same name that
+    differ after coercion are refused** as
+    ``ConflictingArguments``,
+    a 400 naming the argument, so ``/notes/4/`` with ``pk=9`` in its body is
+    about neither; equal values agree, and the route's is the one kept. On a
+    flat request the two are coerced together, so every refusal comes back at
+    once. **A kwarg named like a field of the spec's Validator is no
     argument**, so the field is the one the body sent: a converter's
     ``to_python()`` value is not what the field reads. ``route_kwargs`` says
     which URL kwargs fill which parameters, renaming or dropping the rest, as
@@ -136,9 +140,9 @@ def request_arguments(
             under ``non_field_errors``; or ``coerce_flat``'s refusals, each at
             its parameter's name.
         UnsupportedMediaType: a body that is neither JSON nor a form.
-        ImproperlyConfigured: a URL kwarg ``spec``'s parameters do not declare,
-            a ``route_kwargs`` naming a parameter they do not or a Validator
-            field, or a URL
+        ConflictingArguments: a capture and a sent value that differ.
+        ImproperlyConfigured: a ``route_kwargs`` naming a parameter ``spec``'s
+            parameters do not declare or a Validator field, or a URL
             kwarg filling a name ``server_arguments`` answers for, which is
             the host's route rather than the client's request; see
             [`route_arguments`][django_spec_html.http.route_arguments.route_arguments].

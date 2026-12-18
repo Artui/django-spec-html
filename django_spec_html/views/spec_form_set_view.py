@@ -275,11 +275,6 @@ class SpecFormSetView(SpecPageBase):
     @classmethod
     def _check_page(cls, label: str, spec: ServiceSpec, initkwargs: Mapping[str, Any]) -> None:
         """Refuse the row form against the spec, a target display, ``extra``, or a button."""
-        if spec.context_arguments is not None:
-            raise ImproperlyConfigured(
-                f"{label} serves a spec declaring context_arguments, which the formset page "
-                "leaves out: serve it from SpecFormView, SpecConfirmView or SpecSelectorView."
-            )
         _check_row_form(label, spec, initkwargs.get("form_class", cls.form_class))
         if initkwargs.get("display_target", cls.display_target):
             raise ImproperlyConfigured(

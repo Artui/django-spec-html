@@ -240,16 +240,69 @@ class TestASelectorScopeTheRouteCaptures:
         assert BUILT == []
 
 
-def test_a_formset_page_is_named_as_left_out() -> None:
-    spec = ServiceSpec(
-        service=rename,
-        permissions=OPEN,
+TAKEN: list[Any] = []
+
+
+def take(*, data: Any) -> list[Any]:
+    TAKEN.append(data)
+    return data
+
+
+class TestAFormsetGivenAScope:
+    SPEC = ServiceSpec(
+        service=take,
+        permissions=[OnAnOpenShelf()],
         validator=FormValidator(TitleForm),
         context_arguments=SHELF,
         many=True,
     )
-    with pytest.raises(ImproperlyConfigured, match="context_arguments"):
-        SpecFormSetView.as_view(spec=spec, success_url="/done/")
+
+    @staticmethod
+    def rows(**extra: str) -> dict[str, str]:
+        base = {
+            "form-TOTAL_FORMS": "1",
+            "form-INITIAL_FORMS": "0",
+            "form-MIN_NUM_FORMS": "0",
+            "form-MAX_NUM_FORMS": "1000",
+            "form-0-title": "One",
+        }
+        return {**base, **extra}
+
+    def view(self, **initkwargs: Any) -> Any:
+        return SpecFormSetView.as_view(spec=self.SPEC, success_url="/done/", **initkwargs)
+
+    def test_without_the_scope_the_page_asks_for_it_alone(self, ada: Any) -> None:
+        TAKEN.clear()
+        response = rendered(self.view()(signed_in(FACTORY.get("/"), ada)))
+        assert response.context_data["scope_only"] is True
+        assert "formset" not in response.context_data
+        assert BUILT == []
+
+    def test_with_the_scope_the_formset_carries_it_to_the_post(self, ada: Any, note: Note) -> None:
+        response = rendered(self.view()(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada)))
+        assert response.context_data["scope_inputs"] == [("shelf", note.pk)]
+        assert f'name="shelf" value="{note.pk}"' in response.content.decode()
+        assert [note.pk] == BUILT
+
+    def test_a_post_runs_the_rows_under_the_scope(self, ada: Any, note: Note) -> None:
+        TAKEN.clear()
+        request = signed_in(FACTORY.post("/", self.rows(shelf=str(note.pk))), ada)
+        response = self.view()(request)
+        assert response.status_code == 302
+        assert TAKEN == [[{"title": "One"}]]
+        assert [note.pk] == BUILT
+
+    def test_a_post_without_the_scope_is_answered_by_the_scope_form(self, ada: Any) -> None:
+        TAKEN.clear()
+        response = rendered(self.view()(signed_in(FACTORY.post("/", self.rows()), ada)))
+        assert response.context_data["scope_only"] is True
+        assert TAKEN == []
+
+    def test_a_shelf_the_check_refuses_is_a_403(self, ada: Any) -> None:
+        locked = Note.objects.create(owner=ada, title="Locked")
+        request = signed_in(FACTORY.post("/", self.rows(shelf=str(locked.pk))), ada)
+        with pytest.raises(PermissionDenied):
+            self.view()(request)
 
 
 class TestTheScopeIsReadByItsFields:
