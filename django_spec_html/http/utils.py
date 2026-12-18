@@ -331,6 +331,12 @@ def check_request_hooks(
 ) -> None:
     """Refuse, at URLconf import, a view whose request hooks could not serve a request."""
     label = view_class.__name__
+    if kernel_spec(spec).context_arguments is not None:
+        raise ImproperlyConfigured(
+            f"{label} was given a spec declaring context_arguments, which build the scope a "
+            "transport without a request has no URL for. A page or JSON route reads its scope "
+            "off the request: mount the original spec, without context_arguments."
+        )
     for hook in ("get_pool_seeds", "get_server_arguments", "served_spec"):
         if inspect.iscoroutinefunction(_configured(view_class, initkwargs, hook)):
             raise ImproperlyConfigured(

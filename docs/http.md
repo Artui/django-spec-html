@@ -325,6 +325,11 @@ loop, as `adispatch_request` does.
 
 ## What the request carries
 
+**A spec declaring `context_arguments` is refused** when `as_view()` runs, and when
+`SpecActionsMixin` is registered. Those arguments build the scope for a transport with no
+request, such as a command or a tool; a view already has its URL and its `view`, so mount the
+original spec, without `context_arguments`, as the kernel advises for an HTTP route.
+
 Two hooks on both JSON views, and on [the page](pages.md), read the request
 before dispatch, each defaulting to the attribute of its name. Django builds one view instance per request, so
 either may read `self.kwargs` too:

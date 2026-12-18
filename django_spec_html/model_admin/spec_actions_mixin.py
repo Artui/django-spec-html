@@ -440,9 +440,7 @@ def _redirect(model_admin: SpecActionsMixin, action: SpecAction) -> Callable[...
 
 
 def _offered(page: _Page, request: HttpRequest) -> bool:
-    """Whether the spec's check and the admin admit them; no context_arguments spec is offered."""
-    if page.action.spec.context_arguments is not None:
-        return False
+    """Whether the spec's check and the admin's permission admit this principal."""
     built = page.page_class(**page.keywords)
     built.setup(request)
     try:
