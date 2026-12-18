@@ -291,7 +291,40 @@ viewless_site = admin.AdminSite(name="viewless_admin")
 viewless_site.register(Note, ViewlessAdmin)
 
 
+class ReadsTheView(PermissionCheck):
+    """A check naming the built ``view``, which a call with no arguments cannot give it."""
+
+    def has_permission(self, principal: Any, spec: Any, *, view: Any) -> bool:
+        return True
+
+
+class ScopedByContextAdmin(SpecActionsMixin, admin.ModelAdmin):
+    spec_actions = (
+        SpecAction(
+            "one",
+            ServiceSpec(
+                service=archive,
+                permissions=[ReadsTheView()],
+                context_arguments=ContextArguments(
+                    parameters=Parameters.of(Parameter("group", "integer", required=True)),
+                    build=lambda: {"view": object()},
+                ),
+                instance_selector_spec=SelectorSpec(
+                    kind=SelectorKind.RETRIEVE, selector=note_by_pk, reads=PK
+                ),
+            ),
+            "Archive this %(verbose_name)s",
+            "pk",
+            {"posted_arguments": ("group",)},
+        ),
+    )
+
+
+context_site = admin.AdminSite(name="context_admin")
+context_site.register(Note, ScopedByContextAdmin)
+
 urlpatterns = [
+    path("context/", context_site.urls),
     path("other/", other_site.urls),
     path("keyed/", keyed_site.urls),
     path("scoped/", scoped_site.urls),
@@ -430,17 +463,13 @@ class TestTheObjectToolsLink:
         assert Note.objects.get().archived is False
 
 
-class TestASpecDeclaringContextArguments:
-    def test_is_refused_when_the_admin_is_built(self) -> None:
-        spec = dataclasses.replace(
-            archive_spec,
-            context_arguments=ContextArguments(
-                parameters=Parameters.of(Parameter("group", "integer", required=True)),
-                build=lambda: {"view": object()},
-            ),
-        )
-        with pytest.raises(ImproperlyConfigured, match="context_arguments"):
-            built(SpecAction("one", spec, "Archive", "pk", {"posted_arguments": ("group",)}))
+class TestASpecBuildingItsContext:
+    def test_a_spec_declaring_context_arguments_is_not_offered(
+        self, editor: Any, note: Note
+    ) -> None:
+        response = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        assert response.status_code == 200
+        assert response.context_data["spec_object_actions"] == []
 
 
 class TestTheDropdownEntry:

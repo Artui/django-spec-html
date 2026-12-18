@@ -645,11 +645,6 @@ list.
 
 ## What the request carries
 
-**A spec declaring `context_arguments` is refused** when `as_view()` runs, and when
-`SpecActionsMixin` is registered. Those arguments build the scope for a transport with no
-request, such as a command or a tool; a view already has its URL and its `view`, so mount the
-original spec, without `context_arguments`, as the kernel advises for an HTTP route.
-
 A spec that a django-spec-rest viewset also serves is handed this page as its
 `view` and the Django request as its `request`. A permission class reading
 `view.kwargs` or `request.user` works on both mounts, and one calling a method

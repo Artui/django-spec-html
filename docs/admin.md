@@ -183,11 +183,6 @@ whose approval card a person answers before the tool runs.
 
 ## What is refused when the admin is registered
 
-**A spec declaring `context_arguments` is refused** when `as_view()` runs, and when
-`SpecActionsMixin` is registered. Those arguments build the scope for a transport with no
-request, such as a command or a tool; a view already has its URL and its `view`, so mount the
-original spec, without `context_arguments`, as the kernel advises for an HTTP route.
-
 The pages are built when the `ModelAdmin` is, at `admin.site.register` or
 `@admin.register`, so a declaration the admin could not serve fails the
 project's start rather than its first request. `ImproperlyConfigured`

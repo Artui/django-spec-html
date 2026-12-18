@@ -16,12 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are not used here.
 
 ### Fixed
-- **A spec declaring `context_arguments` is refused where it was served as a 500.** The
-  admin's change page and changelist raised `TypeError` from the kernel (0.44.0) for such a
-  spec, and no page of this package could serve one. `SpecView`, `AsyncSpecView`, the pages
-  and `SpecActionsMixin` now raise `ImproperlyConfigured` when `as_view()` runs or the admin
-  is registered, saying to mount the original spec: the scope of a view comes off its request.
-  This is a refusal, not support.
+- **A spec declaring `context_arguments` no longer breaks the admin's change page and
+  changelist.** `SpecActionsMixin` asked the spec's check with no arguments to hand, which the
+  kernel (0.44.0) answers with `TypeError` for a check reading the built context, so both pages
+  answered 500. The admin now offers no link or dropdown entry for such a spec: no page of this
+  package serves one yet, since the pages resolve seeds the kernel refuses for it.
 
 ### Added
 - **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:
