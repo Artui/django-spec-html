@@ -15,6 +15,7 @@ from django_service_specs import (
     Parameter,
     Parameters,
     PermissionCheck,
+    ServerArguments,
     ServiceSpec,
 )
 
@@ -448,6 +449,19 @@ class TestTheScopePageStandsInForThePage:
         )
         response = view(signed_in(FACTORY.get("/"), ada), pk=note.pk)
         assert response.template_name == ["chosen.html"]
+
+
+def test_a_scope_named_like_a_server_owned_name_is_refused(ada: Any, note: Note) -> None:
+    view = SpecConfirmView.as_view(
+        spec=CONFIRM,
+        success_url="/done/",
+        route_kwargs=("pk",),
+        server_arguments=ServerArguments(values={"shelf": 1}),
+    )
+    request = signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada)
+    with pytest.raises(ImproperlyConfigured, match=r"context arguments \['shelf'\]"):
+        view(request, pk=note.pk)
+    assert BUILT == []
 
 
 class TestAScopeTheRouteCaptures:
