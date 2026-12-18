@@ -16,6 +16,7 @@ from django.urls import get_resolver
 from django_service_specs import (
     ActionUnavailable,
     AdditionalInputRequired,
+    ConflictingArguments,
     ContextRowNotFound,
     DispatchError,
     InvalidArguments,
@@ -83,13 +84,13 @@ class TestFunctionView:
         response = serve(request, ada)
         assert (response.status_code, body(response)) == (200, {"id": note.pk, "title": "Final"})
 
-    def test_the_route_wins_a_clash_with_the_body(self, ada: Any) -> None:
+    def test_a_body_naming_another_pk_is_refused_and_moves_nothing(self, ada: Any) -> None:
         # The page: a body naming another pk cannot move the view off its note.
         mine = Note.objects.create(owner=ada, title="Mine")
         other = Note.objects.create(owner=ada, title="Other")
         request = as_json("POST", f"/notes/{mine.pk}/rename/", {"pk": other.pk, "title": "Final"})
-        assert serve(request, ada).status_code == 200
-        assert Note.objects.get(pk=mine.pk).title == "Final"
+        assert serve(request, ada).status_code == 400
+        assert Note.objects.get(pk=mine.pk).title == "Mine"
         assert Note.objects.get(pk=other.pk).title == "Other"
 
     def test_a_missing_note_is_404(self, ada: Any) -> None:
@@ -112,12 +113,13 @@ class TestFunctionView:
 
 
 class TestRouteArguments:
-    def test_the_route_wins_a_clash_and_everything_is_typed_in_one_call(self) -> None:
-        assert http.form_arguments({"pk": "9", "title": "x"}, {"pk": 3}) == {"pk": 3, "title": "x"}
+    def test_a_differing_value_is_a_clash_and_everything_is_typed_in_one_call(self) -> None:
+        assert http.form_arguments({"pk": "3", "title": "x"}, {"pk": 3}) == {"pk": 3, "title": "x"}
+        with pytest.raises(ConflictingArguments):
+            http.form_arguments({"pk": "9", "title": "x"}, {"pk": 3})
 
-    def test_a_kwarg_the_spec_does_not_declare_is_the_hosts_configuration(self) -> None:
-        with pytest.raises(ImproperlyConfigured, match="The route captures org,"):
-            http.form_arguments({}, {"org": 1})
+    def test_a_kwarg_the_spec_does_not_declare_is_no_argument(self) -> None:
+        assert http.form_arguments({}, {"org": 1}) == {}
 
 
 @pytest.mark.django_db
@@ -293,6 +295,7 @@ def _status_table() -> dict[str, int]:
 def test_the_pages_status_table_is_the_one_shipped() -> None:
     examples: list[DispatchError | ServiceError] = [
         InvalidArguments({}),
+        ConflictingArguments({}),
         ServiceValidationError("x"),
         PermissionCheckDenied(check=Refuse(), spec=None),
         NotPermitted(),

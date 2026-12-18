@@ -18,15 +18,15 @@ from django_service_specs import (
     ServerArguments,
     ServiceSpec,
     SpecSource,
-    coerce_flat,
     expected_type_refusal,
     flat_arguments,
     kernel_spec,
+    merge_sources,
 )
 
 from django_spec_html.http.route_arguments import route_arguments
 from django_spec_html.http.unsupported_media_type import UnsupportedMediaType
-from django_spec_html.http.utils import refuse_server_owned, server_names, without
+from django_spec_html.http.utils import check_route_sources, server_names
 
 _URLENCODED = "application/x-www-form-urlencoded"
 _MULTIPART = "multipart/form-data"
@@ -147,18 +147,18 @@ def request_arguments(
     parameters = spec.parameters(call_context=call_context)
     route = route_arguments(spec, url_kwargs, route_kwargs=route_kwargs, call_context=call_context)
     owned = server_names(server_arguments)
-    refuse_server_owned(route, url_kwargs, route_kwargs, owned)
+    check_route_sources(spec, url_kwargs, route_kwargs, owned, call_context=call_context)
     if request.method in ("GET", "HEAD"):
-        read = {**flat_arguments(parameters, request.GET), **route}
-        return coerce_flat(parameters, without(read, owned))
-    if request.content_type == "application/json":
-        return {
-            **without(_json_object(request), owned),
-            **coerce_flat(parameters, route),
-        }
-    fields, uploads = _form(request)
-    read = {**flat_arguments(parameters, fields), **_uploads(parameters, uploads), **route}
-    return coerce_flat(parameters, without(read, owned))
+        sent, flat = flat_arguments(parameters, request.GET), True
+    elif request.content_type == "application/json":
+        sent, flat = _json_object(request), False
+    else:
+        fields, uploads = _form(request)
+        sent = {**flat_arguments(parameters, fields), **_uploads(parameters, uploads)}
+        flat = True
+    return merge_sources(
+        spec, route=route, sent=sent, server_owned=owned, flat=flat, call_context=call_context
+    )
 
 
 def _uploads(parameters: Parameters, source: MultiValueDict) -> dict[str, Any]:

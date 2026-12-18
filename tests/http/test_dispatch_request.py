@@ -330,7 +330,7 @@ class TestPassedThrough:
         )
         assert response.status_code == 200
 
-    def test_the_route_is_merged_last(self, ada: Any) -> None:
+    def test_a_query_naming_another_row_than_the_route_is_refused(self, ada: Any) -> None:
         mine = Note.objects.create(owner=ada, title="Mine")
         other = Note.objects.create(owner=ada, title="Other")
         response = dispatch_request(
@@ -338,7 +338,8 @@ class TestPassedThrough:
             signed_in(FACTORY.get(f"/?pk={other.pk}"), ada),
             url_kwargs={"pk": mine.pk},
         )
-        assert body(response) == {"title": "Mine"}
+        assert response.status_code == 400
+        assert list(body(response)) == ["pk"]
 
     def test_route_kwargs_rename_and_drop_the_route(self, ada: Any) -> None:
         note = Note.objects.create(owner=ada, title="One")
@@ -361,7 +362,7 @@ class TestPassedThrough:
 
     def test_a_route_filling_a_bound_name_is_the_hosts_misconfiguration(self, ada: Any) -> None:
         with pytest.raises(
-            ImproperlyConfigured, match="The route captures pk, which server_arguments"
+            ImproperlyConfigured, match=r"The route captures \['pk'\], which the server fills"
         ):
             dispatch_request(
                 note_spec(),

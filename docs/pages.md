@@ -200,7 +200,7 @@ the form's own widgets**, which is how Django reads a form:
   Validator declares for it, `attachment-clear`, so the file is cleared.
   Ticked beside an upload, both are sent, and the form refuses the pair in
   its own words.
-- The URL kwargs are merged last, so the route wins a clash, and typed with
+- The URL kwargs are merged by the kernel's `merge_sources`: a value the request repeats that differs from the route's is a 400, and they are typed with
   [`coerce_flat`](https://artui.github.io/django-service-specs/arguments/#flat-transports) in the same call as
   everything else: one refusal carries every problem. Each is an argument,
   so the spec declares each one, except a kwarg named like one of the form's
@@ -225,7 +225,7 @@ its status, and each is answered as the page or, for htmx, as
 
 | Refusal | Outcome | The page answers | The fragment answers |
 | --- | --- | --- | --- |
-| `InvalidArguments`, `ServiceValidationError` | invalid | 400, the form re-rendered | 200, the form fragment re-rendered |
+| `InvalidArguments`, `ConflictingArguments`, `ServiceValidationError` | invalid | 400, the form re-rendered | 200, the form fragment re-rendered |
 | `UnsupportedMediaType` | invalid | 415, the form re-rendered | 200, the form fragment re-rendered |
 | `AdditionalInputRequired` | needs_input | 422, the form re-rendered | 200, the form fragment re-rendered |
 | `ActionUnavailable`, `ServiceConflict` | failed | 409, the form re-rendered | 200, the form fragment re-rendered |
@@ -780,7 +780,7 @@ docs/examples/spec_form.py:request
 The URLconf routes it as `branches/<branch>/books/new/`. Every route under
 that prefix captures `branch`, which the spec reads as a seed rather than an
 argument, so `route_kwargs = {"branch": None}` drops it from the arguments and
-every other kwarg is still held strict. `AtABranch`, a
+an undeclared kwarg is no argument. `AtABranch`, a
 class-level check, names the `branch` seed, which `get_pool_seeds` adds and the
 page asks it with before it offers the form, so a branch it does not know is
 `PermissionDenied` on GET and on POST before the form is built. Its status
@@ -812,6 +812,11 @@ where the request posted, so a form posted without its scope comes back whole. A
 filter form carries the scope too. A scope of one required boolean alone cannot be submitted
 unticked, since a browser sends nothing for it: add a second argument or leave the boolean
 optional.
+
+A route may capture a scope argument (`shelves/<shelf>/notes/<pk>/rename/`, with `shelf` in
+`route_kwargs`). The page then does not ask for it, and the scope form leaves its field out;
+a scope the request sends under the same name must agree with the capture, as for any other
+argument, or the page answers 400 (`BadRequest`) before `build` runs.
 
 A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
 `PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:

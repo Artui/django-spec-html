@@ -10,10 +10,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.20.0] — 2026-12-18
 
 ### Changed
-- **Floors `django-service-specs>=0.47.0`** (was 0.41.0), and the lock pins 0.47.0. Kernel
-  0.42.0 to 0.47.0 owe nothing else in code beyond what is listed here. The target display
+- **Floors `django-service-specs>=0.48.0`** (was 0.41.0), and the lock pins 0.48.0. Kernel
+  0.42.0 to 0.48.0 owe nothing else in code beyond what is listed here. The target display
   inherits 0.45.0: a hidden field inside a tuple of rows is no longer shown.
   `output_field_roles`, `kind` and `raw_values` are not used here.
+
+- **A URL kwarg the spec does not declare is no argument, and no error.** It stays on
+  `view.kwargs` for a provider to read, as the kernel's rule P5 says (`merge_sources`); the
+  `ImproperlyConfigured` that `request_arguments` and `route_arguments` raised for one is gone,
+  under every `unknown_arguments` policy and for a `route_kwargs` mapping's unnamed kwargs.
+- **A value the request sends that differs from the route's is a 400.** A capture naming a
+  parameter and the query, form or body naming it too must agree once each is read as the
+  parameter's type (`"4"` and `4` agree for an integer), else `ConflictingArguments` answers
+  400 naming the parameter, as rule P4 says. It used to be the route silently winning. The
+  JSON views, the pages' scope against a route capture, and a selector page all answer it;
+  a page's form fields are the Validator's, which a route never captures, so no form is
+  refused by it. `ConflictingArguments` has a row of its own in the refusal map, beside
+  `InvalidArguments`.
+- **A route capturing a name the server fills is refused by the kernel's `check_sources`**
+  on every request, with its message (`The route captures ['pk'], which the server fills`):
+  the check replaces this package's own, and still reads the name a `route_kwargs`
+  mapping fills.
 
 ### Fixed
 - **A spec declaring `context_arguments` no longer breaks the admin's change page and
@@ -36,7 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   spec's own, the confirmation page reposts the scope as hidden fields. A scope with no row
   answers 404 and a `build` that refuses answers as the kernel's refusal rows do; scope
   `build`'s lookup to the caller's own rows, so a row the caller cannot see answers as one
-  that is not there. `SpecFormSetView` leaves such a spec out and refuses it at `as_view()`.
+  that is not there. A route may capture a scope argument: the page then does not ask for
+  it, and a scope the request sends that differs from the capture is a 400.
+  `SpecFormSetView` leaves such a spec out and refuses it at `as_view()`.
 
 ## [0.19.0] — 2026-12-09
 

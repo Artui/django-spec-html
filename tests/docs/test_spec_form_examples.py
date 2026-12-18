@@ -27,6 +27,7 @@ from django.utils import timezone
 from django_service_specs import (
     ActionUnavailable,
     AdditionalInputRequired,
+    ConflictingArguments,
     ContextRowNotFound,
     DispatchError,
     FormValidator,
@@ -492,6 +493,7 @@ def test_the_pages_outcome_table_is_the_one_shipped(ada: Any) -> None:
     # Each refusal is raised after a valid form, so each reaches the view the same way.
     examples: list[Any] = [
         InvalidArguments({}),
+        ConflictingArguments({}),
         ServiceValidationError("x"),
         PermissionCheckDenied(check=NeverPermitted(), spec=None),
         NotPermitted(),

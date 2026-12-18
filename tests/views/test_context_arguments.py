@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 from django import forms
-from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.core.exceptions import BadRequest, ImproperlyConfigured, PermissionDenied
 from django.http import Http404, HttpResponse, QueryDict
 from django.shortcuts import get_object_or_404
 from django.urls import path
@@ -195,6 +195,49 @@ class TestASelectorPage:
         assert BUILT == []
 
 
+def test_the_scope_page_asks_only_for_what_the_route_does_not_give(ada: Any, note: Note) -> None:
+    two = ContextArguments(
+        parameters=Parameters.of(
+            Parameter("shelf", "integer", required=True), Parameter("tag", "string", required=True)
+        ),
+        build=shelf_view,
+    )
+    spec = ServiceSpec(
+        service=archive, permissions=OPEN, context_arguments=two, instance_selector_spec=ONE_NOTE
+    )
+    view = SpecConfirmView.as_view(spec=spec, success_url="/done/", route_kwargs=("pk", "shelf"))
+    response = rendered(view(signed_in(FACTORY.get("/"), ada), pk=note.pk, shelf=str(note.pk)))
+    assert response.context_data["scope_only"] is True
+    assert list(response.context_data["form"].fields) == ["tag"]
+
+
+class TestASelectorScopeTheRouteCaptures:
+    SPEC = staticmethod(
+        lambda: listing(context_arguments=SHELF, selector=lambda: Note.objects.all())
+    )
+
+    def test_the_page_does_not_ask_for_what_the_route_gives(self, ada: Any, note: Note) -> None:
+        response = shown(
+            self.SPEC(), "", user=ada, route_kwargs=("shelf",), url_kwargs={"shelf": str(note.pk)}
+        )
+        assert "scope_only" not in response.context_data
+        assert [note.pk] == BUILT
+
+    def test_a_query_differing_from_the_route_is_a_400_naming_the_scope(
+        self, ada: Any, note: Note
+    ) -> None:
+        response = shown(
+            self.SPEC(),
+            f"shelf={note.pk + 1}",
+            user=ada,
+            route_kwargs=("shelf",),
+            url_kwargs={"shelf": str(note.pk)},
+        )
+        assert response.status_code == 400
+        assert response.context_data["errors"][0].startswith("shelf: ")
+        assert BUILT == []
+
+
 def test_a_formset_page_is_named_as_left_out() -> None:
     spec = ServiceSpec(
         service=rename,
@@ -361,3 +404,35 @@ class TestTheScopePageStandsInForThePage:
         )
         response = view(signed_in(FACTORY.get("/"), ada), pk=note.pk)
         assert response.template_name == ["chosen.html"]
+
+
+class TestAScopeTheRouteCaptures:
+    def routed(self, page: Any) -> Any:
+        return page.as_view(spec=FORM, success_url="/done/", route_kwargs=("pk", "shelf"))
+
+    def test_the_page_does_not_ask_for_what_the_route_gives(self, ada: Any, note: Note) -> None:
+        request = signed_in(FACTORY.get("/"), ada)
+        response = rendered(self.routed(SpecFormView)(request, pk=note.pk, shelf=str(note.pk)))
+        assert "scope_only" not in response.context_data
+        assert list(response.context_data["form"].fields) == ["title"]
+        assert [note.pk] == BUILT
+
+    def test_a_post_repeating_the_route_agrees_with_it(self, ada: Any, note: Note) -> None:
+        data = {"shelf": str(note.pk), "title": "Fresh"}
+        request = signed_in(FACTORY.post("/", data), ada)
+        response = self.routed(SpecFormView)(request, pk=note.pk, shelf=str(note.pk))
+        assert response.status_code == 302
+        assert Note.objects.get().title == "Fresh"
+        assert [note.pk] == BUILT
+
+    @pytest.mark.parametrize("method", ["get", "post"])
+    def test_a_scope_differing_from_the_route_is_a_bad_request(
+        self, ada: Any, note: Note, method: str
+    ) -> None:
+        other = Note.objects.create(owner=ada, title="Other")
+        wire = {"shelf": str(other.pk), "title": "Fresh"}
+        request = signed_in(getattr(FACTORY, method)("/", wire), ada)
+        with pytest.raises(BadRequest):
+            self.routed(SpecFormView)(request, pk=note.pk, shelf=str(note.pk))
+        assert Note.objects.get(pk=note.pk).title == "Buy milk"
+        assert BUILT == []

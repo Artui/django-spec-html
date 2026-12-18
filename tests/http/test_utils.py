@@ -9,6 +9,7 @@ from django_service_specs import (
     REFUSALS,
     ActionUnavailable,
     AdditionalInputRequired,
+    ConflictingArguments,
     ContextRowNotFound,
     DispatchError,
     FileResult,
@@ -137,6 +138,7 @@ def test_unsupported_media_type_is_415() -> None:
     ("refused", "outcome"),
     [
         (InvalidArguments({}), Outcome.INVALID),
+        (ConflictingArguments({}), Outcome.INVALID),
         (PermissionCheckDenied(check=Refuse(), spec=None), Outcome.DENIED),
         (NotPermitted(), Outcome.DENIED),
         (PrincipalUnavailable(), Outcome.DENIED),

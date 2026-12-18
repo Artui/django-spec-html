@@ -23,6 +23,7 @@ from django_service_specs import (
     NON_FIELD_ERRORS,
     ActionUnavailable,
     AdditionalInputRequired,
+    ConflictingArguments,
     ContextRowNotFound,
     DispatchError,
     FileResult,
@@ -43,6 +44,7 @@ from django_service_specs import (
     build_call_context,
     check_requested_input,
     check_server_arguments,
+    check_sources,
     file_output,
     kernel_spec,
 )
@@ -63,6 +65,7 @@ nothing about an operation is a loop-back of the request."""
 REFUSAL_STATUSES: Final[
     tuple[tuple[type[DispatchError] | type[ServiceError], int, Outcome], ...]
 ] = (
+    (ConflictingArguments, 400, Outcome.INVALID),
     (InvalidArguments, 400, Outcome.INVALID),
     (PermissionCheckDenied, 403, Outcome.DENIED),
     (NotPermitted, 403, Outcome.DENIED),
@@ -390,30 +393,22 @@ def server_names(server: ServerArguments | None) -> frozenset[str]:
     return frozenset() if server is None else server.names()
 
 
-def refuse_server_owned(
-    route: Mapping[str, Any],
+def check_route_sources(
+    spec: ServiceSpec | SelectorSpec,
     url_kwargs: Mapping[str, Any] | None,
     route_kwargs: Mapping[str, str | None] | tuple[str, ...] | None,
     owned: frozenset[str],
+    *,
+    call_context: dict[str, Any] | None = None,
 ) -> None:
-    """Refuse a captured kwarg that fills, in ``route``, a name the server answers for."""
-    filling = sorted(
-        name
-        for name in url_kwargs or {}
-        if (target := _filled_by(name, route_kwargs)) in owned and target in route
+    """Refuse, by the kernel's ``check_sources``, a capture filling a name the server fills."""
+    filled = (_filled_by(name, route_kwargs) for name in url_kwargs or {})
+    check_sources(
+        spec,
+        captures=[target for target in filled if target is not None],
+        server_owned=owned,
+        call_context=call_context,
     )
-    if filling:
-        raise ImproperlyConfigured(
-            f"The route captures {', '.join(filling)}, which server_arguments answers for. "
-            f"Drop each with route_kwargs={dict.fromkeys(filling)!r}, or leave it out of "
-            "server_arguments: the route is the host's, and may not contradict the host's "
-            "own binding."
-        )
-
-
-def without(arguments: Mapping[str, Any], names: frozenset[str]) -> dict[str, Any]:
-    """``arguments`` with every name in ``names`` left out: the ones the server answers for."""
-    return {key: value for key, value in arguments.items() if key not in names}
 
 
 def _configured(view_class: type[View], initkwargs: Mapping[str, Any], name: str) -> Any:

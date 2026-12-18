@@ -36,6 +36,7 @@ from django_service_specs import (
     ActionUnavailable,
     AdditionalInputRequired,
     Affordance,
+    ConflictingArguments,
     ContextRowNotFound,
     DataclassPresenter,
     DispatchError,
@@ -1083,20 +1084,6 @@ class TestTheRequest:
         assert all(tenant is seen for _, tenant in check.asked)
         assert selected == [seen]
 
-    def test_a_route_the_host_got_wrong_runs_no_resolver(self, ada: Any) -> None:
-        # The route is read before the seeds are resolved.
-        fresh = Fresh()
-        check = SeesTenantAtEachQuestion()
-        with pytest.raises(ImproperlyConfigured):
-            shown(
-                listing(permissions=[check]),
-                user=ada,
-                url_kwargs={"zone": "eu"},
-                pool_seeds=DEFAULT_POOL_SEEDS.extend(tenant=fresh),
-            )
-        assert fresh.resolved == []
-        assert check.asked == []
-
     def test_a_resolver_refusing_the_principal_is_denied(self, ada: Any) -> None:
         def gone() -> object:
             raise PrincipalUnavailable("The tenant is gone.")
@@ -1120,14 +1107,13 @@ class TestTheRequest:
         assert titles(response) == ["note 2"]
 
     @pytest.mark.parametrize("policy", [UnknownArguments.IGNORE, UnknownArguments.REJECT])
-    def test_a_route_capture_the_spec_does_not_declare_is_refused(
+    def test_a_route_capture_the_spec_does_not_declare_is_no_argument(
         self, ada: Any, policy: UnknownArguments
     ) -> None:
-        # The route is the host's, so the policy, which governs client input, does not reach it.
+        # The policy governs client input, and a capture is none: it stays on view.kwargs.
         view = SpecSelectorView.as_view(spec=listing(), unknown_arguments=policy)
 
-        with pytest.raises(ImproperlyConfigured, match=r"pk"):
-            view(signed_in(FACTORY.get("/"), ada), pk=1)
+        assert view(signed_in(FACTORY.get("/"), ada), pk=1).status_code == 200
 
 
 def shown_by(view_class: type[SpecSelectorView], spec: Any, *, user: Any, **initkwargs: Any) -> Any:
@@ -1379,6 +1365,7 @@ def raising(refusal: Exception) -> SelectorSpec:
 
 
 EXAMPLES: list[Any] = [
+    ConflictingArguments({"title": ["Differs."]}),
     InvalidArguments({"title": ["Too short."]}),
     PermissionCheckDenied(check=Refuse(), spec=None),
     NotPermitted(),
