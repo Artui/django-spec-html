@@ -16,6 +16,7 @@ from django.urls import get_resolver
 from django_service_specs import (
     ActionUnavailable,
     AdditionalInputRequired,
+    ContextRowNotFound,
     DispatchError,
     InvalidArguments,
     NotPermitted,
@@ -296,6 +297,7 @@ def test_the_pages_status_table_is_the_one_shipped() -> None:
         PermissionCheckDenied(check=Refuse(), spec=None),
         NotPermitted(),
         PrincipalUnavailable(),
+        ContextRowNotFound(),
         ServiceNotFound(),
         ActionUnavailable(code="c"),
         ServiceConflict(),

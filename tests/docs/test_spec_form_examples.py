@@ -27,6 +27,7 @@ from django.utils import timezone
 from django_service_specs import (
     ActionUnavailable,
     AdditionalInputRequired,
+    ContextRowNotFound,
     DispatchError,
     FormValidator,
     InvalidArguments,
@@ -495,6 +496,7 @@ def test_the_pages_outcome_table_is_the_one_shipped(ada: Any) -> None:
         PermissionCheckDenied(check=NeverPermitted(), spec=None),
         NotPermitted(),
         PrincipalUnavailable(),
+        ContextRowNotFound(),
         ServiceNotFound(),
         ServiceConflict(),
         ActionUnavailable(code="x"),
