@@ -40,6 +40,8 @@ dependencies = [
     # kernel's specs, so this package cannot support a Django the kernel does
     # not.
     "django>=4.2",
+    # The status map needs 0.47.0: it names ``ContextRowNotFound``, from the kernel's
+    # root; below it the package fails at import.
     # The page needs 0.39.0: ``spoken_choices`` gives back a choice's display,
     # which ``project_payload`` keeps as its stored value from that release.
     # The page's form check needs 0.38.0: ``constraints_not_held`` compares a

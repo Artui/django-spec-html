@@ -9,10 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Floors `django-service-specs>=0.47.0`** (was 0.41.0), and the lock pins 0.47.0. Kernel
-  0.42.0 to 0.47.0 owe nothing else here: the new `kind` on `ValueFormatter`,
-  `output_field_roles`, `raw_values`, `context_arguments` and the named tuple projection
-  are projection and dispatch features this package does not read, and no schema it
-  publishes changes.
+  0.42.0 to 0.47.0 owe nothing else in code. The target display inherits 0.45.0 and 0.46.0:
+  a named tuple row now displays instead of raising, and a hidden field inside a tuple of
+  rows is no longer shown. `output_field_roles`, `kind`, `raw_values` and `context_arguments`
+  are not used here.
 
 ### Added
 - **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:

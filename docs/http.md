@@ -443,6 +443,7 @@ JSON Schema it is:
 | `InvalidArguments` | 400 | the error tree |
 | `ServiceValidationError` | 400 | its detail, as a field map |
 | `PermissionCheckDenied`, `NotPermitted`, `PrincipalUnavailable` | 403 | `{"detail": message}` |
+| `ContextRowNotFound` | 404 | `{"detail": message}` |
 | `ServiceNotFound` | 404 | `{"detail": message}` |
 | `ActionUnavailable` | 409 | `{"detail": message, "code": code}` |
 | `ServiceConflict` | 409 | `{"detail": message}` |
