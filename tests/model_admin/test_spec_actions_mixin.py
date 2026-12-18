@@ -464,14 +464,12 @@ class TestTheObjectToolsLink:
 
 
 class TestASpecBuildingItsContext:
-    def test_a_spec_whose_check_needs_the_built_context_is_listed_not_refused(
+    def test_a_spec_declaring_context_arguments_is_not_offered(
         self, editor: Any, note: Note
     ) -> None:
         response = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
         assert response.status_code == 200
-        assert [each["label"] for each in response.context_data["spec_object_actions"]] == [
-            "Archive this note"
-        ]
+        assert response.context_data["spec_object_actions"] == []
 
 
 class TestTheDropdownEntry:
