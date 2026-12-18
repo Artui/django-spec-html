@@ -995,7 +995,6 @@ def _found(
             spec,
             route=route,
             sent=served.scope,
-            server_owned=server_names(served.server),
             call_context=served.call_context,
         )
     except ConflictingArguments as refused:

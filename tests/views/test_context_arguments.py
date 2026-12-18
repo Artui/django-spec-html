@@ -21,6 +21,7 @@ from django_service_specs import (
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
+from django_spec_html.views.spec_selector_view import SpecSelectorView
 from django_spec_html.views.utils import scope_form, scope_hidden, scope_missing, scope_read
 from tests.dispatch.utils import OPEN, make_user
 from tests.dispatch_app.models import Note
@@ -290,6 +291,20 @@ class TestTheScopeIsReadByItsFields:
             ),
         )
 
+    def test_an_optional_field_left_blank_is_no_scope(self) -> None:
+        optional = ServiceSpec(
+            service=archive,
+            permissions=OPEN,
+            instance_selector_spec=ONE_NOTE,
+            context_arguments=ContextArguments(
+                parameters=Parameters.of(
+                    Parameter("n", "integer", required=True), Parameter("note", "string")
+                ),
+                build=lambda: {},
+            ),
+        )
+        assert scope_read(optional, QueryDict("n=3&note=")) == {"n": 3}
+
     def test_a_value_that_does_not_read_is_no_scope(self) -> None:
         assert scope_read(self.SPEC, QueryDict("n=abc&flag=on")) == {}
         assert scope_read(self.SPEC, QueryDict("flag=on")) == {}
@@ -397,6 +412,35 @@ class TestTheScopePageStandsInForThePage:
         assert response.context_data["scope_method"] == "post"
         assert ("title", "Fresh") in response.context_data["kept"]
         assert '<form method="post">' in response.content.decode()
+
+    def test_a_post_scope_form_carries_the_csrf_token_once_and_no_scope_field_twice(
+        self, ada: Any, note: Note
+    ) -> None:
+        two = ContextArguments(
+            parameters=Parameters.of(
+                Parameter("shelf", "integer", required=True),
+                Parameter("tag", "string", required=True),
+            ),
+            build=shelf_view,
+        )
+        spec = FORM.derive(context_arguments=two)
+        view = SpecFormView.as_view(
+            spec=spec, success_url="/done/", route_kwargs=("pk",), commit_button="go"
+        )
+        wire = {"shelf": str(note.pk), "title": "Fresh", "csrfmiddlewaretoken": "stale"}
+        response = rendered(view(signed_in(FACTORY.post("/", wire), ada), pk=note.pk))
+        body = response.content.decode()
+        assert response.context_data["kept"] == [("title", "Fresh")]
+        assert body.count('name="csrfmiddlewaretoken"') == 1
+        assert 'value="stale"' not in body
+        assert body.count('name="shelf"') == 1
+
+    def test_the_selector_answers_an_htmx_request_with_the_scope_form(self, ada: Any) -> None:
+        spec = listing(context_arguments=SHELF, selector=lambda: Note.objects.all())
+        view = SpecSelectorView.as_view(spec=spec)
+        body = rendered(view(signed_in(FACTORY.get("/", HTTP_HX_REQUEST="true"), ada))).content
+        assert b"<html" not in body
+        assert b'name="shelf"' in body
 
     def test_the_page_chosen_template_draws_it(self, ada: Any, note: Note) -> None:
         view = SpecFormView.as_view(
