@@ -46,9 +46,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declaring `context_arguments`**, and the admin's object and bulk actions with them. A page asked
   with none of the scope renders the scope's own fields and runs no check or `build`; once it
   carries one (the posted form, or the query string on a GET), the page locates the row
-  through the kernel's `resolve_target`, so `build` is asked once per request, except that on the
-  formset page a refused POST of a spec with `many_min_length` of 1 or more asks it twice, and its seeds
-  reach the checks and the call. The scope page is the page's own template, the admin's chrome or an htmx
+  through the kernel's `resolve_target`, so its seeds reach the checks and the call and `build` is asked once per request,
+  except that on the formset page a refused POST of a spec with `many_min_length` of 1 or more,
+  whose rows meet it, asks it twice. The scope page is the page's own template, the admin's chrome or an htmx
   fragment, keeps the request's other fields, and goes by POST where the request posted; an
   array scope reads as comma-separated items; a selector's filter form carries the scope. The form page lists the scope's fields ahead of the
   spec's own, the confirmation page reposts the scope as hidden fields. A scope with no row
