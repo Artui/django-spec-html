@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Floors `django-service-specs>=0.47.0`** (was 0.41.0), and the lock pins 0.47.0. Kernel
+  0.42.0 to 0.47.0 owe nothing else here: the new `kind` on `ValueFormatter`,
+  `output_field_roles`, `raw_values`, `context_arguments` and the named tuple projection
+  are projection and dispatch features this package does not read, and no schema it
+  publishes changes.
+
+### Added
+- **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:
+  404, a denial, as before. Kernel 0.47.0 raises it, a subclass of `ServiceNotFound`, when
+  a `ContextArguments` build finds no row; the answer on the wire is unchanged.
+
 ## [0.19.0] — 2026-12-09
 
 ### Fixed
