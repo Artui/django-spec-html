@@ -1,0 +1,9 @@
+{% load i18n %}{% comment %}
+The scope's own form, answered in the page's place until the request carries its
+``context_arguments``: a plain GET form, or a POST form where the request posted,
+with every other field of the request kept as a hidden input. A page of your own
+renders ``form`` when ``scope_only`` is set.
+{% endcomment %}<form method="{{ scope_method }}">
+{% if scope_method == "post" %}{% csrf_token %}{% endif %}{% for name, value in kept %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor %}{{ form.as_p }}<button type="submit">{% translate "Continue" %}</button>
+</form>

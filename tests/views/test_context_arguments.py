@@ -21,7 +21,7 @@ from django_service_specs import (
 from django_spec_html.views.spec_confirm_view import SpecConfirmView
 from django_spec_html.views.spec_form_set_view import SpecFormSetView
 from django_spec_html.views.spec_form_view import SpecFormView
-from django_spec_html.views.utils import scope_missing, scope_read
+from django_spec_html.views.utils import scope_form, scope_hidden, scope_missing, scope_read
 from tests.dispatch.utils import OPEN, make_user
 from tests.dispatch_app.models import Note
 from tests.http.utils import FACTORY, signed_in
@@ -316,3 +316,48 @@ class TestRefusals:
         )
         response = rendered(view(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada), pk=note.pk))
         assert response.status_code == 200
+
+
+class TestAnArrayScope:
+    SPEC = TestTheScopeIsReadByItsFields.scoped(
+        Parameter("tags", "array", items="integer", required=True)
+    )
+
+    def test_repeated_and_comma_separated_values_both_read(self) -> None:
+        assert scope_read(self.SPEC, QueryDict("tags=1&tags=2")) == {"tags": [1, 2]}
+        assert scope_read(self.SPEC, QueryDict("tags=1, 2")) == {"tags": [1, 2]}
+        assert scope_read(self.SPEC, QueryDict("tags=1,x")) == {}
+        assert scope_read(self.SPEC, QueryDict("tags=")) == {}
+
+    def test_the_scope_field_shows_its_items_and_the_page_reposts_each(
+        self, ada: Any, note: Note
+    ) -> None:
+        form = scope_form(self.SPEC, {"tags": [1, 2]})
+        assert 'value="1,2"' in str(form["tags"])
+        assert scope_hidden({"tags": [1, 2], "n": 3}) == [("tags", 1), ("tags", 2), ("n", 3)]
+
+
+class TestTheScopePageStandsInForThePage:
+    def test_an_htmx_request_is_answered_with_the_fragment(self, ada: Any, note: Note) -> None:
+        request = signed_in(FACTORY.get("/", HTTP_HX_REQUEST="true"), ada)
+        body = rendered(form_page()(request, pk=note.pk)).content.decode()
+        assert "<html" not in body
+        assert '<form method="get">' in body
+
+    def test_a_post_without_the_scope_is_answered_by_a_post_form_carrying_its_fields(
+        self, ada: Any, note: Note
+    ) -> None:
+        view = SpecFormView.as_view(
+            spec=FORM, success_url="/done/", route_kwargs=("pk",), commit_button="go"
+        )
+        response = rendered(view(signed_in(FACTORY.post("/", {"title": "Fresh"}), ada), pk=note.pk))
+        assert response.context_data["scope_method"] == "post"
+        assert ("title", "Fresh") in response.context_data["kept"]
+        assert '<form method="post">' in response.content.decode()
+
+    def test_the_page_chosen_template_draws_it(self, ada: Any, note: Note) -> None:
+        view = SpecFormView.as_view(
+            spec=FORM, success_url="/done/", route_kwargs=("pk",), template_name="chosen.html"
+        )
+        response = view(signed_in(FACTORY.get("/"), ada), pk=note.pk)
+        assert response.template_name == ["chosen.html"]

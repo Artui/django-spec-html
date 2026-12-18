@@ -491,6 +491,7 @@ class TestASpecBuildingItsContext:
         assert page.status_code == 200
         assert page.context_data["scope_only"] is True
         assert list(page.context_data["form"].fields) == ["group"]
+        assert "content-main" in page.content.decode()
 
     def test_the_page_given_its_scope_runs_the_checks(self, editor: Any, note: Note) -> None:
         url = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")

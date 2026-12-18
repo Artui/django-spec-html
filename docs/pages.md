@@ -802,12 +802,16 @@ scope, the posted form on a post, the query string on a GET, the page runs the w
 page lists the scope's fields ahead of the spec's own; the confirmation page reposts the scope
 it was given as hidden fields, under `scope_inputs`.
 
-The scope's fields are read by the form that renders them, so a boolean is a checkbox. The scope
-page ships as `django_spec_html/spec_scope.html`, which `template_name` does not change, and
-keeps every other query key as a hidden input; a selector's filter form carries the scope too.
-Give a scope argument a scalar type: an array has no field to read it. A scope of one required
-boolean alone cannot be submitted unticked, since a browser sends nothing for it: add a second
-argument or leave the boolean optional.
+The scope's fields are read by the form that renders them, so a boolean is a checkbox and an
+array is a text field of comma-separated items (a repeated key reads too). The scope is asked for
+in the page's own place: the page's `template_name`, the admin's chrome and an htmx fragment all
+render it, each with `scope_only` set and the form under `form`; a template of your own draws
+that form where it draws the page's. The shipped one is `django_spec_html/spec_scope_fragment.html`.
+The form keeps every other field the request carried as a hidden input and goes by GET, or by POST
+where the request posted, so a form posted without its scope comes back whole. A selector's
+filter form carries the scope too. A scope of one required boolean alone cannot be submitted
+unticked, since a browser sends nothing for it: add a second argument or leave the boolean
+optional.
 
 A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
 `PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:

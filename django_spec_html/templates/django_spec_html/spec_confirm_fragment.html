@@ -11,7 +11,7 @@ TestARefusedActionIsDisabledWithNoReason fails without that or), the page's own 
 (test_the_confirm_page_disables_every_button) and given only when unmet
 (test_an_available_confirmation_gives_no_reason). A post answered with a file is
 never boosted: an htmx request cannot save it.
-{% endcomment %}{% include "django_spec_html/target.html" %}
+{% endcomment %}{% if scope_only %}{% include "django_spec_html/spec_scope_fragment.html" %}{% else %}{% include "django_spec_html/target.html" %}
 {% if unavailable and not view.actions %}<p data-code="{{ unavailable.code }}">{{ unavailable.reason }}</p>{% endif %}
 {% for name, why in action_buttons %}{% if why %}<p data-action="{{ name }}" data-code="{{ why.code }}">{{ why.reason }}</p>
 {% endif %}{% endfor %}{% if requested_input %}<p>{{ requested_input.message }}</p>
@@ -20,3 +20,4 @@ never boosted: an htmx request cannot save it.
 {% csrf_token %}{% for name, value in scope_inputs %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% if next %}<input type="hidden" name="{{ redirect_field_name }}" value="{{ next }}">{% endif %}
 {% for name in view.actions %}<button type="submit" name="{{ name }}"{% if name in unavailable_actions or name in refused_actions %} disabled{% endif %}>{{ name|capfirst }}</button>{% empty %}<button type="submit"{% if view.commit_button %} name="{{ view.commit_button }}"{% endif %}{% if unavailable %} disabled{% endif %}>{% translate "Confirm" %}</button>{% endfor %}
 </form>
+{% endif %}

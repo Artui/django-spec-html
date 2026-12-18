@@ -63,6 +63,7 @@ from django_spec_html.views.utils import (
     fallback_label,
     refusal_code,
     refusal_tree,
+    scope_hidden,
     scope_missing,
     scope_read,
     spec_named,
@@ -429,7 +430,7 @@ class SpecSelectorView(SpecRequestBase):
         kwargs.setdefault("spec", self._checked_spec)
         if self._checked_spec.context_arguments is not None:
             scope = scope_read(self._checked_spec, self.request.GET)
-            kwargs.setdefault("scope_inputs", list(scope.items()))
+            kwargs.setdefault("scope_inputs", scope_hidden(scope))
         return super().get_context_data(**kwargs)
 
     def served_spec(self) -> SelectorSpec:

@@ -56,9 +56,6 @@ msgstr ""
 msgid "Row %(number)s"
 msgstr ""
 
-msgid "Scope"
-msgstr ""
-
 msgid "Continue"
 msgstr ""
 

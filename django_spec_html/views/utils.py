@@ -128,7 +128,6 @@ _SPEC_RESULT: Final = "spec-result"
 SPEC_RESULTS: Final = "spec-results"
 """The fragment a selector page's results are, at ``<template_name>#spec-results`` by default."""
 
-_SCOPE_TEMPLATE: Final = "django_spec_html/spec_scope.html"
 _SCOPE_FIELDS: Final = MappingProxyType(
     {
         "integer": forms.IntegerField,
@@ -258,22 +257,22 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
     def _scope_page(
         self, spec: ServiceSpec | SelectorSpec, scope: Mapping[str, Any]
     ) -> HttpResponse:
-        """The scope's own form, answered before any check runs: the page waits for its scope."""
-        form = scope_form(spec, scope)
+        """The page's own template asked for the scope alone, before any check runs."""
+        posted = self.request.method == "POST"
+        carried = self.request.POST if posted else self.request.GET
         kept = [
             (name, value)
-            for name, values in self.request.GET.lists()
-            if name not in scope_names(spec)
+            for name, values in carried.lists()
+            if name not in scope_names(spec) and name != "csrfmiddlewaretoken"
             for value in values
         ]
-        context = self.get_context_data(form=form, scope_only=True, kept=kept)
-        return self.response_class(
-            request=self.request,
-            template=_SCOPE_TEMPLATE,
-            context=context,
-            using=self.template_engine,
-            content_type=self.content_type,
+        context = self.get_context_data(
+            form=scope_form(spec, scope),
+            scope_only=True,
+            kept=kept,
+            scope_method="post" if posted else "get",
         )
+        return self._rendered(context, status=200)
 
 
 class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
@@ -466,8 +465,9 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
             kwargs.setdefault("presents_file", True)
         if self._checked_spec().context_arguments is not None:
             carried = self.request.POST if self.request.method == "POST" else self.request.GET
-            scope = scope_read(self._checked_spec(), carried)
-            kwargs.setdefault("scope_inputs", list(scope.items()))
+            kwargs.setdefault(
+                "scope_inputs", scope_hidden(scope_read(self._checked_spec(), carried))
+            )
         way_back = self.get_redirect_url()
         if way_back:
             kwargs.setdefault("redirect_field_name", self.redirect_field_name)
@@ -1000,7 +1000,16 @@ def scope_read(spec: ServiceSpec | SelectorSpec, data: Mapping[str, Any]) -> dic
     form = scope_form(spec, {}, data=data)
     if not form.is_valid():
         return {}
-    return {name: value for name, value in form.cleaned_data.items() if value not in (None, "")}
+    return {name: value for name, value in form.cleaned_data.items() if value not in (None, "", [])}
+
+
+def scope_hidden(scope: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    """The scope as the hidden inputs that repost it: one pair a value, a list's items apart."""
+    return [
+        (name, each)
+        for name, value in scope.items()
+        for each in (value if isinstance(value, list) else [value])
+    ]
 
 
 def scope_form(
@@ -1020,10 +1029,41 @@ def scope_fields(spec: ServiceSpec | SelectorSpec) -> dict[str, forms.Field]:
     context = spec.context_arguments
     fields: dict[str, forms.Field] = {}
     for each in () if context is None else context.parameters:
-        field_class = _SCOPE_FIELDS.get(each.type, forms.CharField)
         required = each.required and each.type != "boolean"
-        fields[each.name] = field_class(required=required)
+        if each.type == "array":
+            item = _SCOPE_FIELDS.get(str(each.items), forms.CharField)()
+            fields[each.name] = _ScopeList(item, required=required)
+        else:
+            fields[each.name] = _SCOPE_FIELDS.get(each.type, forms.CharField)(required=required)
     return fields
+
+
+class _ScopeListInput(forms.TextInput):
+    """A text input that reads every value sent under its name, comma-joined."""
+
+    def value_from_datadict(self, data: Any, files: Any, name: str) -> str | None:
+        """The values of ``name`` joined, or ``None`` when none was sent."""
+        values = data.getlist(name) if hasattr(data, "getlist") else [data.get(name)]
+        return ",".join(each for each in values if each) or None
+
+
+class _ScopeList(forms.CharField):
+    """A comma-separated list, each item read by ``item``."""
+
+    widget = _ScopeListInput
+
+    def __init__(self, item: forms.Field, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.item = item
+
+    def prepare_value(self, value: Any) -> Any:
+        """A list shown as its items, comma-joined."""
+        return ",".join(str(each) for each in value) if isinstance(value, list) else value
+
+    def to_python(self, value: Any) -> Any:
+        """The items of ``value``, each read as the declared item type."""
+        parts = [part.strip() for part in str(value or "").split(",") if part.strip()]
+        return [self.item.clean(part) for part in parts]
 
 
 def scope_names(spec: ServiceSpec | SelectorSpec) -> frozenset[str]:
