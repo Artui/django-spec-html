@@ -7511,7 +7511,7 @@ the JSON Schema it is:</p>
 <li><code>InvalidArguments</code>: 400, the error tree</li>
 <li><code>ServiceValidationError</code>: 400, its detail, as a field map</li>
 <li><code>PermissionCheckDenied</code>, <code>NotPermitted</code>, <code>PrincipalUnavailable</code>: 403, <code>{"detail": message}</code></li>
-<li><code>ServiceNotFound</code>: 404, <code>{"detail": message}</code></li>
+<li><code>ContextRowNotFound</code>, <code>ServiceNotFound</code>: 404, <code>{"detail": message}</code></li>
 <li><code>ActionUnavailable</code>: 409, <code>{"detail": message, "code": code}</code></li>
 <li>any other <code>ServiceConflict</code>: 409, <code>{"detail": message}</code></li>
 <li><code>AdditionalInputRequired</code> with a <code>schema</code>: 422, <code>{"detail": message, "schema": schema}</code></li>
@@ -7632,13 +7632,17 @@ PUT, PATCH or DELETE body are parsed here with its fields. An upload under
 a name <code>spec</code>'s parameters do not declare passes through like an undeclared
 field, for the closed argument set to refuse, and a file input left empty
 is no upload, so it is absent. Only a multipart body carries one.</p>
-<p><strong>URL kwargs are merged last</strong>, through <code>coerce_flat</code> as well since a
-path segment with no converter is a string. The route wins a clash, as it
-does in djangorestframework-services: a client-supplied value must not
-move the route's scope, so <code>/notes/4/</code> with <code>pk=9</code> in its body is about
-note 4. On a flat request the two are coerced together, so every refusal
-comes back at once and a clashing client value the route replaced is
-never refused. <strong>A kwarg named like a field of the spec's Validator is no
+<p><strong>URL kwargs and the sent arguments are merged by the kernel's</strong>
+<a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.sources.merge_sources.merge_sources"><code>merge_sources</code></a>,
+the route's kwargs through <code>coerce_flat</code> as well since a path segment
+with no converter is a string. A capture the spec does not declare is
+dropped, not refused. <strong>A capture and a sent value of the same name that
+differ after coercion are refused</strong> as
+<code>ConflictingArguments</code>,
+a 400 naming the argument, so <code>/notes/4/</code> with <code>pk=9</code> in its body is
+about neither; equal values agree, and the route's is the one kept. On a
+flat request the two are coerced together, so every refusal comes back at
+once. <strong>A kwarg named like a field of the spec's Validator is no
 argument</strong>, so the field is the one the body sent: a converter's
 <code>to_python()</code> value is not what the field reads. <code>route_kwargs</code> says
 which URL kwargs fill which parameters, renaming or dropping the rest, as
@@ -7691,13 +7695,22 @@ its parameter's name.</p>
           </tr>
           <tr class="doc-section-item">
             <td>
+                  <code><span title="ConflictingArguments">ConflictingArguments</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>a capture and a sent value that differ.</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
                   <code><span title="ImproperlyConfigured">ImproperlyConfigured</span></code>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>a URL kwarg <code>spec</code>'s parameters do not declare,
-a <code>route_kwargs</code> naming a parameter they do not or a Validator
-field, or a URL
+                <p>a <code>route_kwargs</code> naming a parameter <code>spec</code>'s
+parameters do not declare or a Validator field, or a URL
 kwarg filling a name <code>server_arguments</code> answers for, which is
 the host's route rather than the client's request; see
 <a class="autorefs autorefs-internal" title="route_arguments" href="#django_spec_html.http.route_arguments.route_arguments"><code>route_arguments</code></a>.</p>
@@ -7736,29 +7749,22 @@ the host's route rather than the client's request; see
 view reading the rest of its arguments some other way - a bound form, a
 page's own fields - merges the route by the same rule and refuses the
 same misconfiguration.</p>
-<p>Every URL kwarg is an argument, except one named like a field of the
-spec's Validator: a capture holds the converter's <code>to_python()</code> value
-and a field reads what the caller sent, so a field-named capture is no
-argument and the field stays the caller's, by the kernel's
-<a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.route_captures.route_captures"><code>route_captures</code></a>
-(<code>test_the_field_is_the_body_s_through_a_value_changing_converter</code>). A
-target selector wanting that capture reads <code>view.kwargs</code> through its
-<code>kwargs</code> provider. A route capturing a name its spec does not declare
-is the host's configuration, wrong for every request the route serves,
-rather than anything a client sent. It is refused as one - Django
-answers it 500 and shows it under <code>DEBUG</code> - where a client's own
-undeclared argument is a 400. The <code>unknown_arguments</code> policy does not
-reach it: that policy is about what a client sends, and no client can send
-a route kwarg or stop sending one.</p>
+<p>A URL kwarg is an argument when the spec declares a parameter of its name,
+by the kernel's
+<a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.specs.route_captures.route_captures"><code>route_captures</code></a>:
+a capture the spec does not declare is no argument and no error, it stays
+on <code>view.kwargs</code> for a provider to read, and one named like a field of
+the spec's Validator is a namesake, since a capture holds the converter's
+<code>to_python()</code> value and a field reads what the caller sent
+(<code>test_the_field_is_the_body_s_through_a_value_changing_converter</code>).</p>
 <p><strong><code>route_kwargs</code> says which kwargs fill which parameters</strong>, for a route
 whose kwargs are not all the spec's, as an <code>include()</code> prefix such as
 <code>&lt;org&gt;/</code> reaches every view under it:</p>
 <ul>
-<li><code>None</code>, the default, is the strict rule above, unchanged.</li>
+<li><code>None</code>, the default, is the rule above, unchanged.</li>
 <li>A mapping from a captured name to the parameter it fills, or to
   <code>None</code> to drop it: <code>{"note": "pk", "org": None}</code>. A captured name
-  the mapping does not mention is still held to the strict rule, so a
-  typo in the route is caught as before.</li>
+  the mapping does not mention is read by the rule above.</li>
 <li>A tuple of names is an allow-list: each passes under its own name, and
   every other captured kwarg is dropped.</li>
 </ul>
@@ -7794,11 +7800,10 @@ reaches the spec's parameters and its Validator, as in dispatch.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>naming every undeclared kwarg, target or
-allowed name, in order; a target or allowed name that is a
-Validator field, with the kernel's message; one that is a <code>many</code>
-spec's list, naming each capture; or a parameter more than one
-kwarg fills.</p>
+                <p>naming every undeclared target or allowed name,
+in order; a target or allowed name that is a Validator field, with
+the kernel's message; one that is a <code>many</code> spec's list, naming
+each capture; or a parameter more than one kwarg fills.</p>
               </div>
             </td>
           </tr>

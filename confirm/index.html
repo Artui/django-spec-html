@@ -1144,7 +1144,7 @@ sources, as they stand when the URLconf is imported:</p>
 </table>
 <p><strong>The route must say what it fills.</strong> <code>as_view()</code> is called while the
 URLconf is being built, before the pattern it is mounted on exists, so under
-the strict rule, <code>route_kwargs = None</code>, the route supplies nothing to this
+<code>route_kwargs = None</code> the route supplies nothing to this
 check. That is why the example names <code>route_kwargs=("pk",)</code>. A mapping counts
 only the parameters it maps a kwarg into, so under <code>{"org": None}</code>, for an
 <code>include()</code> prefix, a <code>pk</code> the route still passes under its own name is not

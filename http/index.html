@@ -1188,12 +1188,15 @@ is: <code>true</code>, <code>false</code>, <code>1</code> or <code>0</code>. A c
 <code>on</code>, which is refused, so a page posting to a <code>SpecView</code> gives it
 <code>value="true"</code>.</p>
 <h3 id="the-url-kwargs">The URL kwargs<a class="headerlink" href="#the-url-kwargs" title="Permanent link">&para;</a></h3>
-<p><strong>The URL kwargs are arguments too</strong>, merged last so the route wins a clash, as
-it does in djangorestframework-services. A client-supplied value must not move
-the route's scope: a POST to <code>/notes/4/rename/</code> whose body says <code>"pk": 9</code>
-renames note 4 or nothing. A path segment with no converter arrives as a
-string and goes through <code>coerce_flat</code> like a query value. Every URL kwarg is
-an argument, so the spec declares each one.</p>
+<p><strong>The URL kwargs are arguments too</strong>, merged by the kernel's
+<a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.sources.merge_sources.merge_sources"><code>merge_sources</code></a>.
+The route names the resource: a client-supplied value must not move the
+route's scope, so a POST to <code>/notes/4/rename/</code> whose body says <code>"pk": 9</code> is
+refused as <code>ConflictingArguments</code>, a 400 naming <code>pk</code>. A body repeating the
+route's value (<code>"pk": 4</code>, or <code>"4"</code> where the parameter is an integer) agrees
+and is no clash. A path segment with no converter arrives as a string and goes
+through <code>coerce_flat</code> like a query value. A kwarg the spec declares is an
+argument.</p>
 <p><strong>A kwarg named like a field of the spec's Validator is the caller's, and no
 argument.</strong> A capture holds the URL converter's <code>to_python()</code> value, and a
 field reads what the caller sent, so the two cannot share one: a hashids
@@ -1208,26 +1211,32 @@ name no field takes, or rename the capture onto one with <code>route_kwargs</cod
 rename makes a URL value a field's: a <code>route_kwargs</code> mapping or allow-list
 naming a field is refused by <code>as_view()</code>, with the kernel's message.</p>
 <p>A route capturing a kwarg its spec
-does not declare raises <code>ImproperlyConfigured</code> on the first request it
-serves, under either <code>unknown_arguments</code> policy: the mismatch is the host's,
-wrong for every request, and a 400 would tell the client it had sent
-something wrong. A host scoping by a kwarg its spec does not take says so
-with <code>route_kwargs</code>.</p>
+does not declare is no error: the kwarg is no argument, and stays on
+<code>view.kwargs</code> for a provider to read, as an <code>include()</code> prefix's captures do.
+A route capturing a name the server fills (<code>server_arguments</code>) is refused with
+the kernel's
+<a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.sources.check_sources.check_sources"><code>check_sources</code></a>, as
+<code>ImproperlyConfigured</code>, on every request: the route is the host's, and may not
+contradict the host's own binding.</p>
+<p><strong>Where an argument comes from</strong> is the kernel's rule, and the JSON views run the kernel's own
+conformance table, <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.sources.source_cases.SOURCE_CASES"><code>SOURCE_CASES</code></a>,
+against <code>request_arguments</code> on the query, a form and a JSON body alike: a capture and a value
+sent agree or are refused, an undeclared capture is no argument, and a name the server fills is
+never the caller's.</p>
 <h3 id="kwargs-a-spec-does-not-read">Kwargs a spec does not read<a class="headerlink" href="#kwargs-a-spec-does-not-read" title="Permanent link">&para;</a></h3>
 <p>An <code>include()</code> prefix such as <code>teams/&lt;team&gt;/</code> reaches every view under it,
 including one whose spec reads no <code>team</code>. <code>route_kwargs</code> on either JSON view
 and on <a href="../pages/">the page</a>, or on <code>dispatch_request</code> and <code>request_arguments</code>, says which kwargs fill which
 parameters:</p>
 <ul>
-<li><strong><code>None</code></strong>, the default, is the strict rule above.</li>
+<li><strong><code>None</code></strong>, the default, is the rule above.</li>
 <li><strong>A mapping</strong> from a captured name to the parameter it fills, or to <code>None</code>
   to drop it: <code>{"note": "pk", "team": None}</code>. A kwarg the mapping does not
-  mention is still held to the strict rule, so a typo in a route is still
-  caught.</li>
+  mention is read by the rule above.</li>
 <li><strong>A tuple of names</strong> is an allow-list: each passes under its own name, and
   every other kwarg is dropped.</li>
 </ul>
-<p>Each refusal is <code>ImproperlyConfigured</code>, as the strict rule's is. On a view,
+<p>Each refusal is <code>ImproperlyConfigured</code>. On a view,
 <code>as_view()</code> refuses a bare string (a <code>TypeError</code>), and a target or an allowed
 name the spec does not declare, when the URLconf is imported. Two kwargs
 filling one parameter are refused on the request that captures both, since a
@@ -1246,8 +1255,8 @@ plain, uncoerced copy, or raises <code>ImproperlyConfigured</code> naming every 
 spec does not declare, so the caller merges it last and types it in the same
 call as everything else, and one refusal carries every problem:</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">def</span><span class="w"> </span><span class="nf">form_arguments</span><span class="p">(</span><span class="n">posted</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">],</span> <span class="n">url_kwargs</span><span class="p">:</span> <span class="n">Mapping</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]:</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">parameters</span> <span class="o">=</span> <span class="n">rename_note_spec</span><span class="o">.</span><span class="n">parameters</span><span class="p">()</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="k">return</span> <span class="n">coerce_flat</span><span class="p">(</span><span class="n">parameters</span><span class="p">,</span> <span class="p">{</span><span class="o">**</span><span class="n">posted</span><span class="p">,</span> <span class="o">**</span><span class="n">route_arguments</span><span class="p">(</span><span class="n">rename_note_spec</span><span class="p">,</span> <span class="n">url_kwargs</span><span class="p">)})</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">route</span> <span class="o">=</span> <span class="n">route_arguments</span><span class="p">(</span><span class="n">rename_note_spec</span><span class="p">,</span> <span class="n">url_kwargs</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="k">return</span> <span class="n">merge_sources</span><span class="p">(</span><span class="n">rename_note_spec</span><span class="p">,</span> <span class="n">route</span><span class="o">=</span><span class="n">route</span><span class="p">,</span> <span class="n">sent</span><span class="o">=</span><span class="n">posted</span><span class="p">,</span> <span class="n">flat</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Merging the route last is what makes it win a clash with a posted read of the
 same name, and the one <code>coerce_flat</code> call types both. A capture named like a
@@ -1306,7 +1315,7 @@ either may read <code>self.kwargs</code> too:</p>
 </span></code></pre></div>
 <p>Every route under the <code>teams/&lt;team&gt;/</code> prefix captures <code>team</code>, which the spec
 does not read as an argument: <code>route_kwargs = {"team": None}</code> drops it from the
-route's arguments, and every other kwarg is still held strict, while
+route's arguments, while
 <code>get_pool_seeds</code> hands it to the call as a seed. The server chooses the order,
 so a client's <code>?ordering=</code> is dropped. It is declared, so <code>as_view()</code> checks
 the name when the URLconf is imported, and <code>get_server_arguments</code> varies the
@@ -1430,7 +1439,7 @@ JSON Schema it is:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>InvalidArguments</code></td>
+<td><code>InvalidArguments</code>, <code>ConflictingArguments</code></td>
 <td>400</td>
 <td>the error tree</td>
 </tr>
@@ -1442,6 +1451,11 @@ JSON Schema it is:</p>
 <tr>
 <td><code>PermissionCheckDenied</code>, <code>NotPermitted</code>, <code>PrincipalUnavailable</code></td>
 <td>403</td>
+<td><code>{"detail": message}</code></td>
+</tr>
+<tr>
+<td><code>ContextRowNotFound</code></td>
+<td>404</td>
 <td><code>{"detail": message}</code></td>
 </tr>
 <tr>

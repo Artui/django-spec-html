@@ -495,6 +495,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-spec-that-builds-its-own-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A spec that builds its own context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#an-operation-that-is-unavailable" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1045,6 +1056,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-spec-that-builds-its-own-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A spec that builds its own context
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#an-operation-that-is-unavailable" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1575,7 +1597,7 @@ the form's own widgets</strong>, which is how Django reads a form:</p>
   Validator declares for it, <code>attachment-clear</code>, so the file is cleared.
   Ticked beside an upload, both are sent, and the form refuses the pair in
   its own words.</li>
-<li>The URL kwargs are merged last, so the route wins a clash, and typed with
+<li>The URL kwargs are merged by the kernel's <code>merge_sources</code>: a value the request repeats that differs from the route's is a 400, and they are typed with
   <a href="https://artui.github.io/django-service-specs/arguments/#flat-transports"><code>coerce_flat</code></a> in the same call as
   everything else: one refusal carries every problem. Each is an argument,
   so the spec declares each one, except a kwarg named like one of the form's
@@ -1608,7 +1630,7 @@ its status, and each is answered as the page or, for htmx, as
 </thead>
 <tbody>
 <tr>
-<td><code>InvalidArguments</code>, <code>ServiceValidationError</code></td>
+<td><code>InvalidArguments</code>, <code>ConflictingArguments</code>, <code>ServiceValidationError</code></td>
 <td>invalid</td>
 <td>400, the form re-rendered</td>
 <td>200, the form fragment re-rendered</td>
@@ -1648,6 +1670,12 @@ its status, and each is answered as the page or, for htmx, as
 <td>denied</td>
 <td><code>PermissionDenied</code></td>
 <td><code>PermissionDenied</code></td>
+</tr>
+<tr>
+<td><code>ContextRowNotFound</code></td>
+<td>denied</td>
+<td><code>Http404</code></td>
+<td><code>Http404</code></td>
 </tr>
 <tr>
 <td><code>ServiceNotFound</code></td>
@@ -2236,7 +2264,7 @@ do, with the same attributes and hooks, checked by the same code:</p>
   server's value. Anything else a template shows - the row's own fields, say -
   is what it is.</li>
 </ul>
-<p><strong>The seeds the spec's checks name are resolved once per request</strong>, after the
+<p><strong>The seeds the spec's checks name are resolved once per request</strong> (a refused formset POST with a minimum of rows can resolve them twice), after the
 route is read and before the class-level check, by the kernel's
 <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.dispatch.resolve_seeds.resolve_seeds"><code>resolve_seeds</code></a>:
 every registered seed a check names at any of its three questions, as
@@ -2349,12 +2377,42 @@ for are each refused as <code>ImproperlyConfigured</code>, the last pointing at
 <p>The URLconf routes it as <code>branches/&lt;branch&gt;/books/new/</code>. Every route under
 that prefix captures <code>branch</code>, which the spec reads as a seed rather than an
 argument, so <code>route_kwargs = {"branch": None}</code> drops it from the arguments and
-every other kwarg is still held strict. <code>AtABranch</code>, a
+an undeclared kwarg is no argument. <code>AtABranch</code>, a
 class-level check, names the <code>branch</code> seed, which <code>get_pool_seeds</code> adds and the
 page asks it with before it offers the form, so a branch it does not know is
 <code>PermissionDenied</code> on GET and on POST before the form is built. Its status
 renders disabled with <code>draft</code> selected, and a posted status is dropped: every
 book it adds is a draft.</p>
+<h2 id="a-spec-that-builds-its-own-context">A spec that builds its own context<a class="headerlink" href="#a-spec-that-builds-its-own-context" title="Permanent link">&para;</a></h2>
+<p>A spec declaring <code>context_arguments</code> names, in the kernel's <code>ContextArguments</code>, the arguments
+of its scope, and a <code>build</code> that turns them into the context its checks read: a shelf, a
+tenant, a project. <code>SpecFormView</code>, <code>SpecConfirmView</code>, <code>SpecSelectorView</code> and <code>SpecFormSetView</code> serve one, and
+so does <code>SpecActionsMixin</code>. The formset page takes one scope for the whole set.</p>
+<p>The page waits for the scope before it asks anything of the spec. A GET or a post that does not
+carry every required scope argument renders the scope's own fields, a form that submits by GET,
+with <code>scope_only</code> in the context, and runs no check and no <code>build</code>. Once the request carries the
+scope, the posted form on a post, the query string on a GET, the page runs the whole call:
+<code>build</code> once (a refused formset POST with a minimum of rows can ask twice), the class-level check, the row's lookup and its checks, then the call. The form
+page lists the scope's fields ahead of the spec's own; the confirmation and formset pages repost the
+scope they were given as hidden fields, under <code>scope_inputs</code>.</p>
+<p>The scope's fields are read by the form that renders them, so a boolean is a checkbox and an
+array is a text field of comma-separated items (a repeated key reads too). The scope is asked for
+in the page's own place: the page's <code>template_name</code>, the admin's chrome and an htmx fragment all
+render it, each with <code>scope_only</code> set and the form under <code>form</code>; a template of your own draws
+that form where it draws the page's. The shipped one is <code>django_spec_html/spec_scope_fragment.html</code>.
+The form keeps every other field the request carried as a hidden input and goes by GET, or by POST
+where the request posted, so a form posted without its scope comes back whole. A selector's
+filter form carries the scope too. A scope of one required boolean alone cannot be submitted
+unticked, since a browser sends nothing for it: add a second argument or leave the boolean
+optional.</p>
+<p>A route may capture a scope argument (<code>shelves/&lt;shelf&gt;/notes/&lt;pk&gt;/rename/</code>, with <code>shelf</code> in
+<code>route_kwargs</code>). The page then does not ask for it, and the scope form leaves its field out;
+a scope the request sends under the same name must agree with the capture, as for any other
+argument, or the page answers 400 (<code>BadRequest</code>) before <code>build</code> runs.</p>
+<p>A scope that names no row answers 404 (<code>ContextRowNotFound</code>), and a <code>build</code> that raises
+<code>PermissionDenied</code> answers 403, both as the refusal map reads them. The page rewrites neither:
+make <code>build</code> look the row up in the caller's own rows, <code>get_object_or_404(Shelf.objects.filter(owner=user), pk=...)</code>,
+so a row the caller may not see and a row that is not there both answer 404.</p>
 <h2 id="an-operation-that-is-unavailable">An operation that is unavailable<a class="headerlink" href="#an-operation-that-is-unavailable" title="Permanent link">&para;</a></h2>
 <p>A spec's <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.types.affordance.Affordance"><code>Affordance</code></a>
 conditions say whether the operation is possible right now, and <strong>the page
