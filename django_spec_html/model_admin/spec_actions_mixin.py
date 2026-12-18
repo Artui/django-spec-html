@@ -440,16 +440,17 @@ def _redirect(model_admin: SpecActionsMixin, action: SpecAction) -> Callable[...
 
 
 def _offered(page: _Page, request: HttpRequest) -> bool:
-    """Whether the spec's check and the admin's permission admit this principal."""
-    built = page.page_class(**page.keywords)
-    built.setup(request)
-    try:
-        authorize(
-            page.action.spec,
-            request_principal(request),
-            pool_seeds=built.get_pool_seeds(request),
-            call_context=html_call_context(request, built),
-        )
-    except (NotPermitted, PrincipalUnavailable):
-        return False
+    """Whether the spec's check (skipped under context_arguments) and the admin admit them."""
+    if page.action.spec.context_arguments is None:
+        built = page.page_class(**page.keywords)
+        built.setup(request)
+        try:
+            authorize(
+                page.action.spec,
+                request_principal(request),
+                pool_seeds=built.get_pool_seeds(request),
+                call_context=html_call_context(request, built),
+            )
+        except (NotPermitted, PrincipalUnavailable):
+            return False
     return bool(page.page_class.model_admin.has_view_or_change_permission(request))

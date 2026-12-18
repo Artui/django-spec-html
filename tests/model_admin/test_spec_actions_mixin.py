@@ -22,6 +22,7 @@ from django.urls import path, reverse
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
     AdditionalInputRequired,
+    ContextArguments,
     DataclassValidator,
     FormValidator,
     Parameter,
@@ -289,7 +290,41 @@ class ViewlessAdmin(SpecActionsMixin, admin.ModelAdmin):
 viewless_site = admin.AdminSite(name="viewless_admin")
 viewless_site.register(Note, ViewlessAdmin)
 
+
+class ReadsTheView(PermissionCheck):
+    """A check naming the built ``view``, which a call with no arguments cannot give it."""
+
+    def has_permission(self, principal: Any, spec: Any, *, view: Any) -> bool:
+        return True
+
+
+class ScopedByContextAdmin(SpecActionsMixin, admin.ModelAdmin):
+    spec_actions = (
+        SpecAction(
+            "one",
+            ServiceSpec(
+                service=archive,
+                permissions=[ReadsTheView()],
+                context_arguments=ContextArguments(
+                    parameters=Parameters.of(Parameter("group", "integer", required=True)),
+                    build=lambda: {"view": object()},
+                ),
+                instance_selector_spec=SelectorSpec(
+                    kind=SelectorKind.RETRIEVE, selector=note_by_pk, reads=PK
+                ),
+            ),
+            "Archive this %(verbose_name)s",
+            "pk",
+            {"posted_arguments": ("group",)},
+        ),
+    )
+
+
+context_site = admin.AdminSite(name="context_admin")
+context_site.register(Note, ScopedByContextAdmin)
+
 urlpatterns = [
+    path("context/", context_site.urls),
     path("other/", other_site.urls),
     path("keyed/", keyed_site.urls),
     path("scoped/", scoped_site.urls),
@@ -426,6 +461,17 @@ class TestTheObjectToolsLink:
         assert client(viewer).get(page("archive", note)).status_code == 403
         assert client(viewer).post(page("archive", note)).status_code == 403
         assert Note.objects.get().archived is False
+
+
+class TestASpecBuildingItsContext:
+    def test_a_spec_whose_check_needs_the_built_context_is_listed_not_refused(
+        self, editor: Any, note: Note
+    ) -> None:
+        response = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        assert response.status_code == 200
+        assert [each["label"] for each in response.context_data["spec_object_actions"]] == [
+            "Archive this note"
+        ]
 
 
 class TestTheDropdownEntry:

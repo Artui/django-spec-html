@@ -15,6 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a hidden field inside a tuple of rows is no longer shown. `output_field_roles`, `kind`, `raw_values` and `context_arguments`
   are not used here.
 
+### Fixed
+- **A spec declaring `context_arguments` no longer breaks the admin's change page and
+  changelist.** `SpecActionsMixin` asked the spec's check with no arguments to hand, which the
+  kernel (0.44.0) answers with `TypeError` for a check reading the built context. The listing
+  now skips that question for such a spec, as the kernel's own listing does, and the call
+  still enforces the check; the admin's permission still decides.
+
 ### Added
 - **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:
   404, a denial, as before. Kernel 0.47.0 raises it, a subclass of `ServiceNotFound`, when
