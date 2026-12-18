@@ -224,6 +224,29 @@ class TestTheScopeIsReadByItsFields:
         assert scope_read(self.SPEC, QueryDict("n=1&flag=on")) == {"n": 1, "flag": True}
         assert scope_read(self.SPEC, QueryDict("n=1")) == {"n": 1, "flag": False}
 
+    def test_a_required_box_left_unticked_reads_false_beside_another_key(self) -> None:
+        required = self.scoped(
+            Parameter("n", "integer", required=True), Parameter("flag", "boolean", required=True)
+        )
+        assert scope_read(required, QueryDict("n=1")) == {"n": 1, "flag": False}
+        assert scope_read(required, QueryDict("n=1&flag=on")) == {"n": 1, "flag": True}
+
+    def test_a_request_carrying_none_of_the_scope_reads_as_empty(self) -> None:
+        only_a_box = self.scoped(Parameter("flag", "boolean"))
+        assert scope_read(only_a_box, QueryDict("")) == {}
+        assert scope_read(only_a_box, QueryDict("flag=on")) == {"flag": True}
+
+    @staticmethod
+    def scoped(*parameters: Parameter) -> ServiceSpec:
+        return ServiceSpec(
+            service=archive,
+            permissions=OPEN,
+            instance_selector_spec=ONE_NOTE,
+            context_arguments=ContextArguments(
+                parameters=Parameters.of(*parameters), build=lambda: {}
+            ),
+        )
+
     def test_a_value_that_does_not_read_is_no_scope(self) -> None:
         assert scope_read(self.SPEC, QueryDict("n=abc&flag=on")) == {}
         assert scope_read(self.SPEC, QueryDict("flag=on")) == {}

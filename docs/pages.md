@@ -805,7 +805,9 @@ it was given as hidden fields, under `scope_inputs`.
 The scope's fields are read by the form that renders them, so a boolean is a checkbox. The scope
 page ships as `django_spec_html/spec_scope.html`, which `template_name` does not change, and
 keeps every other query key as a hidden input; a selector's filter form carries the scope too.
-Give a scope argument a scalar type: an array has no field to read it.
+Give a scope argument a scalar type: an array has no field to read it. A scope of one required
+boolean alone cannot be submitted unticked, since a browser sends nothing for it: add a second
+argument or leave the boolean optional.
 
 A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
 `PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:
