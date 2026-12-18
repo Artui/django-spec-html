@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import types
 from typing import Any
 
@@ -240,6 +241,10 @@ class TestASelectorScopeTheRouteCaptures:
         assert BUILT == []
 
 
+class ShortForm(forms.Form):
+    title = forms.CharField(max_length=3)
+
+
 TAKEN: list[Any] = []
 
 
@@ -297,6 +302,29 @@ class TestAFormsetGivenAScope:
         response = rendered(self.view()(signed_in(FACTORY.post("/", self.rows()), ada)))
         assert response.context_data["scope_only"] is True
         assert TAKEN == []
+
+    def test_the_shipped_page_renders_the_scope_form_without_the_formset(self, ada: Any) -> None:
+        body = rendered(self.view()(signed_in(FACTORY.get("/"), ada))).content.decode()
+        assert 'name="shelf"' in body
+        assert "form-TOTAL_FORMS" not in body
+
+    def test_a_minimum_of_rows_does_not_refuse_the_page(self, ada: Any, note: Note) -> None:
+        spec = dataclasses.replace(self.SPEC, many_min_length=1)
+        view = SpecFormSetView.as_view(spec=spec, success_url="/done/")
+        response = rendered(view(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada)))
+        assert response.status_code == 200
+        posted = signed_in(FACTORY.post("/", self.rows(shelf=str(note.pk))), ada)
+        assert view(posted).status_code == 302
+
+    def test_a_refused_post_asks_build_and_the_class_check_once(self, ada: Any, note: Note) -> None:
+        ASKED.clear()
+        data = self.rows(shelf=str(note.pk), **{"form-0-title": "too long"})
+        spec = dataclasses.replace(self.SPEC, validator=FormValidator(ShortForm))
+        view = SpecFormSetView.as_view(spec=spec, success_url="/done/")
+        response = rendered(view(signed_in(FACTORY.post("/", data), ada)))
+        assert response.status_code == 400
+        assert [note.pk] == BUILT
+        assert ASKED == ["class"]
 
     def test_a_shelf_the_check_refuses_is_a_403(self, ada: Any) -> None:
         locked = Note.objects.create(owner=ada, title="Locked")
