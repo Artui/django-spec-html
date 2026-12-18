@@ -36,6 +36,7 @@ from django_spec_html.views.utils import (
     refusal_code,
     refusal_tree,
     renders_no_page,
+    scope_names,
 )
 
 
@@ -396,6 +397,7 @@ def _check_supplied(
         | frozenset({} if server is None else server.values)
         | route_targets(route_kwargs)
         | posted
+        | scope_names(spec)
     )
     missing = sorted(demanded - supplied)
     if missing:

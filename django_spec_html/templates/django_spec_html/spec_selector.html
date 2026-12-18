@@ -10,7 +10,7 @@ the filter form keeps the shapes in turn.
 {% endcomment %}{% if filter %}
 <form method="get">
 {% for field in filter.form %}{% if field.is_hidden %}{{ field }}{% else %}<p>{{ field.label_tag }} {{ field }}</p>{% endif %}
-{% endfor %}{% for shape in shape_form.fields %}{% for value in shape.values %}{% if value %}<input type="hidden" name="{{ shape.name }}" value="{{ value }}">{% endif %}{% endfor %}{% endfor %}<button type="submit">{% translate "Search" %}</button>
+{% endfor %}{% for name, value in scope_inputs %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}{% for shape in shape_form.fields %}{% for value in shape.values %}{% if value %}<input type="hidden" name="{{ shape.name }}" value="{{ value }}">{% endif %}{% endfor %}{% endfor %}<button type="submit">{% translate "Search" %}</button>
 </form>
 {% endif %}{% if shape_form %}
 <form method="get" class="spec-shapes">

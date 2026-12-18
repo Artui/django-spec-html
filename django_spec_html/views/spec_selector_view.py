@@ -9,7 +9,7 @@ from typing import Any, cast
 from django.conf import settings
 from django.core import checks
 from django.core.exceptions import ImproperlyConfigured
-from django.http import Http404, HttpRequest, HttpResponseBase, QueryDict
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, QueryDict
 from django.urls import URLResolver, get_resolver
 from django.utils.decorators import classonlymethod
 from django.utils.functional import cached_property
@@ -63,6 +63,8 @@ from django_spec_html.views.utils import (
     fallback_label,
     refusal_code,
     refusal_tree,
+    scope_hidden,
+    scope_read,
     spec_named,
     with_binding,
     without_errors,
@@ -313,7 +315,9 @@ class SpecSelectorView(SpecRequestBase):
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """The page: the spec's rows, or the refusal of the query that asked for them."""
         spec = self._checked_spec
-        served = self._served(request)
+        served = self._scoped(request, spec, kwargs, request.GET)
+        if isinstance(served, HttpResponse):
+            return served
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         if self.route_refusal_404:
             coerced_route(spec, kwargs, served, not_found=True)
@@ -422,6 +426,9 @@ class SpecSelectorView(SpecRequestBase):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Django's context - ``view``, and ``extra_context`` - with the ``spec`` served."""
         kwargs.setdefault("spec", self._checked_spec)
+        if self._checked_spec.context_arguments is not None:
+            scope = scope_read(self._checked_spec, self.request.GET)
+            kwargs.setdefault("scope_inputs", scope_hidden(scope))
         return super().get_context_data(**kwargs)
 
     def served_spec(self) -> SelectorSpec:

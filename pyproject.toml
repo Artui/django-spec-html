@@ -40,6 +40,8 @@ dependencies = [
     # kernel's specs, so this package cannot support a Django the kernel does
     # not.
     "django>=4.2",
+    # The status map needs 0.48.0: it names ``ContextRowNotFound``, from the kernel's
+    # root; below it the package fails at import.
     # The page needs 0.39.0: ``spoken_choices`` gives back a choice's display,
     # which ``project_payload`` keeps as its stored value from that release.
     # The page's form check needs 0.38.0: ``constraints_not_held`` compares a
@@ -92,7 +94,7 @@ dependencies = [
     # the kernel's root also exported its own copy of the ten JSON names, so
     # one process held two ``SpecView`` classes. Every other name the moved
     # code reads at the kernel's root is public from 0.10.0.
-    "django-service-specs>=0.41.0",
+    "django-service-specs>=0.48.0",
 ]
 
 [project.urls]
@@ -203,7 +205,7 @@ skip-magic-trailing-comma = false
 root = ["./django_spec_html"]
 
 [tool.bumpversion]
-current_version = "0.19.0"
+current_version = "0.20.0"
 allow_dirty = false
 commit = false
 tag = false

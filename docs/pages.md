@@ -200,7 +200,7 @@ the form's own widgets**, which is how Django reads a form:
   Validator declares for it, `attachment-clear`, so the file is cleared.
   Ticked beside an upload, both are sent, and the form refuses the pair in
   its own words.
-- The URL kwargs are merged last, so the route wins a clash, and typed with
+- The URL kwargs are merged by the kernel's `merge_sources`: a value the request repeats that differs from the route's is a 400, and they are typed with
   [`coerce_flat`](https://artui.github.io/django-service-specs/arguments/#flat-transports) in the same call as
   everything else: one refusal carries every problem. Each is an argument,
   so the spec declares each one, except a kwarg named like one of the form's
@@ -225,13 +225,14 @@ its status, and each is answered as the page or, for htmx, as
 
 | Refusal | Outcome | The page answers | The fragment answers |
 | --- | --- | --- | --- |
-| `InvalidArguments`, `ServiceValidationError` | invalid | 400, the form re-rendered | 200, the form fragment re-rendered |
+| `InvalidArguments`, `ConflictingArguments`, `ServiceValidationError` | invalid | 400, the form re-rendered | 200, the form fragment re-rendered |
 | `UnsupportedMediaType` | invalid | 415, the form re-rendered | 200, the form fragment re-rendered |
 | `AdditionalInputRequired` | needs_input | 422, the form re-rendered | 200, the form fragment re-rendered |
 | `ActionUnavailable`, `ServiceConflict` | failed | 409, the form re-rendered | 200, the form fragment re-rendered |
 | `ServiceError` | failed | 422, the form re-rendered | 200, the form fragment re-rendered |
 | `DispatchError` | failed | 400, the form re-rendered | 200, the form fragment re-rendered |
 | `PermissionCheckDenied`, `NotPermitted`, `PrincipalUnavailable` | denied | `PermissionDenied` | `PermissionDenied` |
+| `ContextRowNotFound` | denied | `Http404` | `Http404` |
 | `ServiceNotFound` | denied | `Http404` | `Http404` |
 
 A not-found result is `Http404` too, in both. The outcome column is the
@@ -700,7 +701,7 @@ do, with the same attributes and hooks, checked by the same code:
   server's value. Anything else a template shows - the row's own fields, say -
   is what it is.
 
-**The seeds the spec's checks name are resolved once per request**, after the
+**The seeds the spec's checks name are resolved once per request** (a refused formset POST with a minimum of rows can resolve them twice), after the
 route is read and before the class-level check, by the kernel's
 [`resolve_seeds`][django_service_specs.dispatch.resolve_seeds.resolve_seeds]:
 every registered seed a check names at any of its three questions, as
@@ -779,12 +780,48 @@ docs/examples/spec_form.py:request
 The URLconf routes it as `branches/<branch>/books/new/`. Every route under
 that prefix captures `branch`, which the spec reads as a seed rather than an
 argument, so `route_kwargs = {"branch": None}` drops it from the arguments and
-every other kwarg is still held strict. `AtABranch`, a
+an undeclared kwarg is no argument. `AtABranch`, a
 class-level check, names the `branch` seed, which `get_pool_seeds` adds and the
 page asks it with before it offers the form, so a branch it does not know is
 `PermissionDenied` on GET and on POST before the form is built. Its status
 renders disabled with `draft` selected, and a posted status is dropped: every
 book it adds is a draft.
+
+## A spec that builds its own context
+
+A spec declaring `context_arguments` names, in the kernel's `ContextArguments`, the arguments
+of its scope, and a `build` that turns them into the context its checks read: a shelf, a
+tenant, a project. `SpecFormView`, `SpecConfirmView`, `SpecSelectorView` and `SpecFormSetView` serve one, and
+so does `SpecActionsMixin`. The formset page takes one scope for the whole set.
+
+The page waits for the scope before it asks anything of the spec. A GET or a post that does not
+carry every required scope argument renders the scope's own fields, a form that submits by GET,
+with `scope_only` in the context, and runs no check and no `build`. Once the request carries the
+scope, the posted form on a post, the query string on a GET, the page runs the whole call:
+`build` once (a refused formset POST with a minimum of rows can ask twice), the class-level check, the row's lookup and its checks, then the call. The form
+page lists the scope's fields ahead of the spec's own; the confirmation and formset pages repost the
+scope they were given as hidden fields, under `scope_inputs`.
+
+The scope's fields are read by the form that renders them, so a boolean is a checkbox and an
+array is a text field of comma-separated items (a repeated key reads too). The scope is asked for
+in the page's own place: the page's `template_name`, the admin's chrome and an htmx fragment all
+render it, each with `scope_only` set and the form under `form`; a template of your own draws
+that form where it draws the page's. The shipped one is `django_spec_html/spec_scope_fragment.html`.
+The form keeps every other field the request carried as a hidden input and goes by GET, or by POST
+where the request posted, so a form posted without its scope comes back whole. A selector's
+filter form carries the scope too. A scope of one required boolean alone cannot be submitted
+unticked, since a browser sends nothing for it: add a second argument or leave the boolean
+optional.
+
+A route may capture a scope argument (`shelves/<shelf>/notes/<pk>/rename/`, with `shelf` in
+`route_kwargs`). The page then does not ask for it, and the scope form leaves its field out;
+a scope the request sends under the same name must agree with the capture, as for any other
+argument, or the page answers 400 (`BadRequest`) before `build` runs.
+
+A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
+`PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:
+make `build` look the row up in the caller's own rows, `get_object_or_404(Shelf.objects.filter(owner=user), pk=...)`,
+so a row the caller may not see and a row that is not there both answer 404.
 
 ## An operation that is unavailable
 

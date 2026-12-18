@@ -15,7 +15,7 @@ and test_every_condition_met_leaves_the_form_enabled if it shows unmet).
 The URL to return to, where the view reads one, is posted again as a hidden
 input, since a refused post may have carried it in its body alone.
 A post answered with a file is never boosted: an htmx request cannot save it.
-{% endcomment %}{% include "django_spec_html/target.html" %}
+{% endcomment %}{% if scope_only %}{% include "django_spec_html/spec_scope_fragment.html" %}{% else %}{% include "django_spec_html/target.html" %}
 {% if unavailable and not view.actions %}<p data-code="{{ unavailable.code }}">{{ unavailable.reason }}</p>{% endif %}
 {% for name, why in action_buttons %}{% if why %}<p data-action="{{ name }}" data-code="{{ why.code }}">{{ why.reason }}</p>
 {% endif %}{% endfor %}{% if spec.partial %}<p>{% translate "A field left blank is left as it is." %}</p>{% endif %}
@@ -26,3 +26,4 @@ A post answered with a file is never boosted: an htmx request cannot save it.
 {% for name in view.actions %}<button type="submit" name="{{ name }}"{% if name in unavailable_actions or name in refused_actions %} disabled{% endif %}>{{ name|capfirst }}</button>{% empty %}<button type="submit"{% if view.commit_button %} name="{{ view.commit_button }}"{% endif %}>{% translate "Save" %}</button>{% endfor %}
 </fieldset>
 </form>
+{% endif %}

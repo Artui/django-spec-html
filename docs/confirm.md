@@ -202,7 +202,7 @@ sources, as they stand when the URLconf is imported:
 
 **The route must say what it fills.** `as_view()` is called while the
 URLconf is being built, before the pattern it is mounted on exists, so under
-the strict rule, `route_kwargs = None`, the route supplies nothing to this
+`route_kwargs = None` the route supplies nothing to this
 check. That is why the example names `route_kwargs=("pk",)`. A mapping counts
 only the parameters it maps a kwarg into, so under `{"org": None}`, for an
 `include()` prefix, a `pk` the route still passes under its own name is not

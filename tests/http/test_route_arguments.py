@@ -24,12 +24,8 @@ def test_no_route_is_no_arguments() -> None:
     assert route_arguments(ROUTED, None) == {}
 
 
-def test_every_undeclared_kwarg_is_named_in_order() -> None:
-    with pytest.raises(ImproperlyConfigured) as refused:
-        route_arguments(ROUTED, {"pk": "4", "team": "a", "org": "b"})
-    assert str(refused.value).startswith(
-        "The route captures org, team, which the spec does not declare."
-    )
+def test_a_kwarg_the_spec_does_not_declare_is_no_argument() -> None:
+    assert route_arguments(ROUTED, {"pk": "4", "team": "a", "org": "b"}) == {"pk": "4"}
 
 
 def test_merged_last_and_typed_with_the_rest_one_refusal_carries_every_problem() -> None:
@@ -46,9 +42,8 @@ UNDECLARED = "The route captures"
 
 
 class TestRouteKwargs:
-    def test_none_keeps_the_strict_rule(self) -> None:
-        with pytest.raises(ImproperlyConfigured, match="The route captures org,"):
-            route_arguments(ROUTED, {"pk": "4", "org": "acme"}, route_kwargs=None)
+    def test_none_reads_every_declared_capture(self) -> None:
+        assert route_arguments(ROUTED, {"pk": "4", "org": "acme"}, route_kwargs=None) == {"pk": "4"}
 
     def test_a_mapping_renames_a_captured_kwarg_to_the_parameter_it_fills(self) -> None:
         route = route_arguments(ROUTED, {"pk": "4", "org": "acme"}, route_kwargs={"org": "slug"})
@@ -59,12 +54,11 @@ class TestRouteKwargs:
         route = route_arguments(ROUTED, {"org": "acme", "pk": "4"}, route_kwargs={"org": None})
         assert route == {"pk": "4"}
 
-    def test_a_mapping_leaves_a_kwarg_it_does_not_name_to_the_strict_rule(self) -> None:
-        with pytest.raises(ImproperlyConfigured) as refused:
-            route_arguments(ROUTED, {"org": "acme", "team": "a"}, route_kwargs={"org": None})
-        assert str(refused.value).startswith(
-            "The route captures team, which the spec does not declare."
+    def test_a_mapping_reads_a_kwarg_it_does_not_name_by_the_same_rule(self) -> None:
+        route = route_arguments(
+            ROUTED, {"org": "acme", "team": "a", "pk": "4"}, route_kwargs={"org": None}
         )
+        assert route == {"pk": "4"}
 
     def test_a_mapped_target_the_spec_does_not_declare_is_refused(self) -> None:
         with pytest.raises(ImproperlyConfigured) as refused:
@@ -142,6 +136,5 @@ class TestTheCallDeclaresTheSplit:
     def test_a_capture_the_call_makes_a_field_is_no_argument(self) -> None:
         assert route_arguments(by_the_call(), {"id": 42}, call_context={}) == {}
 
-    def test_a_capture_the_call_does_not_declare_is_refused(self) -> None:
-        with pytest.raises(ImproperlyConfigured, match="The route captures legacy"):
-            route_arguments(by_the_call(), {"legacy": 1}, call_context={})
+    def test_a_capture_the_call_does_not_declare_is_no_argument(self) -> None:
+        assert route_arguments(by_the_call(), {"legacy": 1}, call_context={}) == {}

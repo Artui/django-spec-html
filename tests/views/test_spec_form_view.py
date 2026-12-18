@@ -127,10 +127,6 @@ WITHHOLDS_SHELF = ServerArguments(withheld=frozenset({"shelf"}))
 REQUIRED = "This field is required."
 CLOSED = "Entries are closed."
 WHOLE = "Enter a whole number."
-UNDECLARED = (
-    "The route captures {names}, which the spec does not declare. Every URL kwarg is "
-    "an argument: declare each one as a parameter, or leave it out of url_kwargs."
-)
 
 
 class EntryForm(forms.Form):
@@ -1407,30 +1403,24 @@ class TestServing:
         )
 
     @pytest.mark.parametrize("policy", [UnknownArguments.REJECT, UnknownArguments.IGNORE])
-    def test_a_route_capturing_an_undeclared_kwarg_is_improperly_configured(
+    def test_a_route_capturing_an_undeclared_kwarg_is_no_argument(
         self, ada: Any, policy: UnknownArguments
     ) -> None:
-        # The route is the host's: a kwarg the spec does not declare is wrong for every caller.
+        # Left on view.kwargs for a provider: neither an argument nor an error, whatever the policy.
         spec = entry_spec()
-        with pytest.raises(ImproperlyConfigured) as raised:
-            post(
-                form_view(spec, unknown_arguments=policy), ada, {"title": "Hi"}, zone="eu", org="a"
-            )
-        assert str(raised.value) == UNDECLARED.format(names="org, zone")
-        assert spec.service.calls == []
+        response = post(
+            form_view(spec, unknown_arguments=policy), ada, {"title": "Hi"}, zone="eu", org="a"
+        )
+        assert response.status_code == 302
+        assert len(spec.service.calls) == 1
 
-    def test_the_page_is_refused_for_a_route_capturing_an_undeclared_kwarg(self, ada: Any) -> None:
-        # On GET too, as SpecView refuses it on any method, so it fails before anyone fills it in.
-        with pytest.raises(ImproperlyConfigured) as raised:
-            get(form_view(entry_spec()), ada, zone="eu", org="a")
-        assert str(raised.value) == UNDECLARED.format(names="org, zone")
+    def test_the_page_is_served_for_a_route_capturing_an_undeclared_kwarg(self, ada: Any) -> None:
+        assert get(form_view(entry_spec()), ada, zone="eu", org="a").status_code == 200
 
-    def test_an_undeclared_kwarg_is_raised_whoever_posts(self, ada: Any) -> None:
-        # The host's mistake, so a refused principal meets it too, not a 403 that hides it.
+    def test_a_refused_principal_is_refused_whatever_the_route_captures(self, ada: Any) -> None:
         spec = entry_spec(permissions=[Refuse()])
-        with pytest.raises(ImproperlyConfigured) as raised:
+        with pytest.raises(PermissionDenied):
             post(form_view(spec), ada, {"title": "Hi"}, zone="eu")
-        assert str(raised.value) == UNDECLARED.format(names="zone")
 
     def test_a_method_it_does_not_serve_is_djangos_405(self, ada: Any) -> None:
         request = signed_in(FACTORY.put("/", data=b""), ada)
@@ -2036,10 +2026,9 @@ class TestThePagesRouteKwargs:
         with pytest.raises(ImproperlyConfigured, match="fills pk from more than one kwarg"):
             post(view, ada, {"title": "Hi"}, pk=str(note.pk), note=str(note.pk))
 
-    def test_a_kwarg_the_mapping_does_not_name_is_still_refused(self, ada: Any) -> None:
+    def test_a_kwarg_the_mapping_does_not_name_is_read_by_the_same_rule(self, ada: Any) -> None:
         view = paged(entry_spec(), route_kwargs={"org": None}).as_view()
-        with pytest.raises(ImproperlyConfigured, match="The route captures team,"):
-            get(view, ada, org="acme", team="a")
+        assert get(view, ada, org="acme", team="a").status_code == 200
 
 
 class TestThePagesPoolSeeds:
@@ -2175,8 +2164,8 @@ class TestThePagesServerArguments:
             with pytest.raises(ImproperlyConfigured) as refused_:
                 answer()
             assert str(refused_.value).startswith(
-                "The route captures shelf, which server_arguments answers for. "
-                "Drop each with route_kwargs={'shelf': None}"
+                "The route captures ['shelf'], which the server fills. "
+                "Drop each capture, mapping it to None"
             )
 
     def test_a_capture_named_like_a_withheld_field_fills_nothing(self, ada: Any) -> None:
@@ -2868,13 +2857,12 @@ class TestOneResolutionPerRequest:
     @pytest.mark.parametrize(
         ("attributes", "url_kwargs"),
         [
-            ({}, {"zone": "eu"}),
             (
                 {"spec": entry_spec(reads=SHELF), "server_arguments": WITHHOLDS_SHELF},
                 {"shelf": "1"},
             ),
         ],
-        ids=["an-undeclared-kwarg", "a-name-the-server-answers-for"],
+        ids=["a-name-the-server-answers-for"],
     )
     @pytest.mark.parametrize("method", ["get", "post"])
     def test_a_route_the_host_got_wrong_runs_no_resolver(

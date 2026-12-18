@@ -21,7 +21,7 @@ from django_service_specs import (
     ServerArguments,
     ServiceSpec,
     call_transport,
-    coerce_flat,
+    merge_sources,
 )
 
 from django_spec_html import (
@@ -108,8 +108,8 @@ async def arename_note(request: HttpRequest, pk: int) -> HttpResponse:
 
 # --8<-- [start:route_arguments]
 def form_arguments(posted: Mapping[str, Any], url_kwargs: Mapping[str, Any]) -> dict[str, Any]:
-    parameters = rename_note_spec.parameters()
-    return coerce_flat(parameters, {**posted, **route_arguments(rename_note_spec, url_kwargs)})
+    route = route_arguments(rename_note_spec, url_kwargs)
+    return merge_sources(rename_note_spec, route=route, sent=posted, flat=True)
 
 
 # --8<-- [end:route_arguments]

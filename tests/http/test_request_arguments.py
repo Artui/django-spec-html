@@ -17,6 +17,7 @@ from django.test import override_settings
 from django.test.client import encode_multipart
 from django_service_specs import (
     NON_FIELD_ERRORS,
+    ConflictingArguments,
     FormValidator,
     InvalidArguments,
     Parameter,
@@ -35,8 +36,7 @@ from tests.dispatch.utils import make_user
 from tests.dispatch_app.models import Note
 from tests.http.utils import DEEP_JSON, FACTORY, by_the_call, reading
 
-# The module, which ``http``'s own ``request_arguments`` re-export shadows as an attribute.
-request_arguments_module = importlib.import_module("django_spec_html.http.request_arguments")
+merge_sources_module = importlib.import_module("django_service_specs.sources.merge_sources")
 
 
 def coded(detail: Any) -> Any:
@@ -631,13 +631,32 @@ class TestUrlKwargs:
         ],
         ids=["query", "form", "json"],
     )
-    def test_the_route_wins_a_clash(self, request_: HttpRequest) -> None:
-        # A client value must not move the route's scope: pk=9 acts on note 4, or on nothing.
+    def test_a_client_value_differing_from_the_route_is_refused(
+        self, request_: HttpRequest
+    ) -> None:
+        # A client value must not move the route's scope: pk=9 on note 4 is the client's 400.
+        with pytest.raises(ConflictingArguments) as refused:
+            read(request_, url_kwargs={"pk": "4"})
+        assert coded(refused.value.detail) == {
+            "pk": [("This differs from the value the route gives it.", "conflict")]
+        }
+
+    @pytest.mark.parametrize(
+        "request_",
+        [
+            FACTORY.get("/?pk=4&count=1"),
+            FACTORY.post("/", data="pk=4&count=1", content_type=FORM),
+            post_json({"pk": 4, "count": 1}),
+            post_json({"pk": "4", "count": 1}),
+        ],
+        ids=["query", "form", "json", "json-string"],
+    )
+    def test_a_client_value_the_route_repeats_is_no_clash(self, request_: HttpRequest) -> None:
         assert read(request_, url_kwargs={"pk": "4"}) == {"pk": 4, "count": 1}
 
-    def test_a_clashing_client_value_that_does_not_parse_is_not_reported(self) -> None:
-        # It was never going to be used, so refusing it would refuse a value the route overrides.
-        assert read(FACTORY.get("/?pk=nine"), url_kwargs={"pk": "4"}) == {"pk": 4}
+    def test_a_clashing_client_value_that_does_not_parse_is_a_clash(self) -> None:
+        with pytest.raises(ConflictingArguments):
+            read(FACTORY.get("/?pk=nine"), url_kwargs={"pk": "4"})
 
     def test_a_route_value_that_does_not_parse_is_refused_with_the_rest(self) -> None:
         assert refusal(FACTORY.get("/?count=x"), url_kwargs={"pk": "four"}) == {
@@ -660,12 +679,9 @@ class TestUrlKwargs:
         ],
         ids=["query", "json", "form"],
     )
-    def test_an_undeclared_route_value_is_the_hosts_misconfiguration(
-        self, request_: HttpRequest
-    ) -> None:
-        # Read as an undeclared client argument, it blamed the client for the host's route.
-        with pytest.raises(ImproperlyConfigured, match="The route captures org, slug,"):
-            read(request_, url_kwargs={"slug": "x", "org": "acme", "pk": "4"})
+    def test_an_undeclared_route_value_is_no_argument(self, request_: HttpRequest) -> None:
+        # It stays on view.kwargs for a provider: neither an argument nor an error.
+        assert read(request_, url_kwargs={"slug": "x", "org": "acme", "pk": "4"})["pk"] == 4
 
 
 class TestRouteKwargs:
@@ -720,12 +736,12 @@ class TestServerArguments:
         with pytest.raises(ImproperlyConfigured) as refused:
             read(request_, url_kwargs={"pk": "4", "count": "1"}, server_arguments=SERVED)
         assert str(refused.value).startswith(
-            "The route captures count, pk, which server_arguments answers for. "
-            "Drop each with route_kwargs={'count': None, 'pk': None}"
+            "The route captures ['count', 'pk'], which the server fills. "
+            "Drop each capture, mapping it to None"
         )
 
-    def test_a_mapped_kwarg_is_named_as_the_route_captured_it(self) -> None:
-        with pytest.raises(ImproperlyConfigured, match=r"captures note, which.*\{'note': None\}"):
+    def test_a_mapped_kwarg_is_named_as_the_parameter_it_fills(self) -> None:
+        with pytest.raises(ImproperlyConfigured, match=r"captures \['pk'\], which the server"):
             read(
                 FACTORY.get("/"),
                 url_kwargs={"note": "4"},
@@ -734,7 +750,7 @@ class TestServerArguments:
             )
 
     def test_an_allowed_kwarg_is_refused_and_a_dropped_one_is_not(self) -> None:
-        with pytest.raises(ImproperlyConfigured, match="captures pk, which"):
+        with pytest.raises(ImproperlyConfigured, match=r"captures \['pk'\], which"):
             read(
                 FACTORY.get("/"),
                 url_kwargs={"pk": "4"},
@@ -786,13 +802,13 @@ class TestArrayLength:
     ) -> None:
         # Holds at most one element past the bound, so a million commas are not split in full.
         seen: list[Any] = []
-        real = request_arguments_module.coerce_flat
+        real = merge_sources_module.coerce_flat
 
         def spy(parameters: Parameters, raw: Any) -> dict[str, Any]:
             seen.append(raw["ids"])
             return real(parameters, raw)
 
-        monkeypatch.setattr(request_arguments_module, "coerce_flat", spy)
+        monkeypatch.setattr(merge_sources_module, "coerce_flat", spy)
         with contextlib.suppress(InvalidArguments):
             read(FACTORY.get(f"/?{query}"), CSV)
         assert seen == [handed_on]

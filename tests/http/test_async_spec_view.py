@@ -123,10 +123,9 @@ async def test_a_body_nested_past_the_decoder_is_the_clients_400(ada: Any) -> No
     assert spec.service.calls == []
 
 
-async def test_an_undeclared_url_kwarg_propagates_from_the_executor_hop(ada: Any) -> None:
-    # Read beside the principal, off the loop: a refusal raised there must reach the host.
-    with pytest.raises(ImproperlyConfigured, match="The route captures org,"):
-        await send(AsyncSpecView.as_view(spec=notes_spec()), "GET", ada, org="acme")
+async def test_an_undeclared_url_kwarg_is_no_argument(ada: Any) -> None:
+    response = await send(AsyncSpecView.as_view(spec=notes_spec()), "GET", ada, org="acme")
+    assert response.status_code == 200
 
 
 def test_a_view_with_no_spec_is_refused_at_as_view() -> None:
@@ -268,7 +267,9 @@ async def test_a_route_capturing_a_bound_name_is_refused(ada: Any) -> None:
         spec = note_spec()
         server_arguments = ServerArguments(values={"pk": 1})
 
-    with pytest.raises(ImproperlyConfigured, match="The route captures pk, which server_arguments"):
+    with pytest.raises(
+        ImproperlyConfigured, match=r"The route captures \['pk'\], which the server fills"
+    ):
         await query(Bound.as_view(), ada, "/", pk="1")
 
 

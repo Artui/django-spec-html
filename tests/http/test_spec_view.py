@@ -161,14 +161,13 @@ class TestServing:
         response = SpecView.as_view(spec=notes_spec(filter_set=Grouped))(signed_in(request, ada))
         assert (response.status_code, body(response)) == (200, [{"title": "One"}])
 
-    @pytest.mark.parametrize("policy", list(UnknownArguments))
-    def test_every_url_kwarg_is_an_argument_the_spec_must_declare(
+    @pytest.mark.parametrize("policy", [UnknownArguments.REJECT, UnknownArguments.IGNORE])
+    def test_a_url_kwarg_the_spec_does_not_declare_is_no_argument_under_any_policy(
         self, ada: Any, policy: UnknownArguments
     ) -> None:
-        # The route is the host's: a mismatch is wrong for every request, whatever the policy.
+        # A capture is no client input: no policy reaches it, and it stays on view.kwargs.
         view = SpecView.as_view(spec=notes_spec(), unknown_arguments=policy)
-        with pytest.raises(ImproperlyConfigured, match="The route captures org,"):
-            send(view, "GET", ada, org="acme")
+        assert send(view, "GET", ada, org="acme").status_code == 200
 
     def test_the_views_settings_reach_dispatch(self, ada: Any) -> None:
         spec = titled_spec({"id": 1})
@@ -321,10 +320,9 @@ class TestRouteKwargs:
         with pytest.raises(ImproperlyConfigured, match="fills pk from more than one kwarg"):
             send(view, "GET", ada, pk=str(note.pk), note=str(note.pk))
 
-    def test_a_kwarg_the_mapping_does_not_name_is_still_refused(self, ada: Any) -> None:
+    def test_a_kwarg_the_mapping_does_not_name_is_read_by_the_same_rule(self, ada: Any) -> None:
         view = configured(spec=notes_spec(), route_kwargs={"org": None})
-        with pytest.raises(ImproperlyConfigured, match="The route captures team,"):
-            send(view, "GET", ada, org="acme", team="a")
+        assert send(view, "GET", ada, org="acme", team="a").status_code == 200
 
 
 class TestPoolSeeds:
@@ -497,8 +495,8 @@ class TestServerArguments:
         with pytest.raises(ImproperlyConfigured) as refused:
             query(view, ada, "/", limit="abc")
         assert str(refused.value).startswith(
-            "The route captures limit, which server_arguments answers for. "
-            "Drop each with route_kwargs={'limit': None}"
+            "The route captures ['limit'], which the server fills. "
+            "Drop each capture, mapping it to None"
         )
 
     def test_a_route_kwarg_mapped_onto_a_bound_name_is_refused_at_as_view(self) -> None:

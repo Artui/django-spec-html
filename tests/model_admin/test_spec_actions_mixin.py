@@ -22,6 +22,7 @@ from django.urls import path, reverse
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
     AdditionalInputRequired,
+    ContextArguments,
     DataclassValidator,
     FormValidator,
     Parameter,
@@ -289,7 +290,56 @@ class ViewlessAdmin(SpecActionsMixin, admin.ModelAdmin):
 viewless_site = admin.AdminSite(name="viewless_admin")
 viewless_site.register(Note, ViewlessAdmin)
 
+
+class ReadsTheView(PermissionCheck):
+    """A check naming the built ``view``, which a call with no arguments cannot give it."""
+
+    def has_permission(self, principal: Any, spec: Any, *, view: Any) -> bool:
+        return True
+
+
+class ScopedByContextAdmin(SpecActionsMixin, admin.ModelAdmin):
+    spec_actions = (
+        SpecAction(
+            "one",
+            ServiceSpec(
+                service=archive,
+                permissions=[ReadsTheView()],
+                context_arguments=ContextArguments(
+                    parameters=Parameters.of(Parameter("group", "integer", required=True)),
+                    build=lambda: {"view": object()},
+                ),
+                instance_selector_spec=SelectorSpec(
+                    kind=SelectorKind.RETRIEVE, selector=note_by_pk, reads=PK
+                ),
+            ),
+            "Archive this %(verbose_name)s",
+            "pk",
+        ),
+        SpecAction(
+            "many",
+            ServiceSpec(
+                service=archive_all,
+                permissions=[ReadsTheView()],
+                context_arguments=ContextArguments(
+                    parameters=Parameters.of(Parameter("group", "integer", required=True)),
+                    build=lambda: {"view": object()},
+                ),
+                collection_selector_spec=SelectorSpec(
+                    kind=SelectorKind.LIST, selector=own_notes, reads=PKS
+                ),
+            ),
+            "Archive these",
+            "pks",
+        ),
+    )
+
+
+context_site = admin.AdminSite(name="context_admin")
+context_site.register(Note, ScopedByContextAdmin)
+
 urlpatterns = [
+    path("context/", context_site.urls),
     path("other/", other_site.urls),
     path("keyed/", keyed_site.urls),
     path("scoped/", scoped_site.urls),
@@ -426,6 +476,43 @@ class TestTheObjectToolsLink:
         assert client(viewer).get(page("archive", note)).status_code == 403
         assert client(viewer).post(page("archive", note)).status_code == 403
         assert Note.objects.get().archived is False
+
+
+class TestASpecBuildingItsContext:
+    def test_the_action_is_offered_and_its_page_asks_for_the_scope(
+        self, editor: Any, note: Note
+    ) -> None:
+        change = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        assert [each["label"] for each in change.context_data["spec_object_actions"]] == [
+            "Archive this note"
+        ]
+        url = change.context_data["spec_object_actions"][0]["url"]
+        page = client(editor).get(url)
+        assert page.status_code == 200
+        assert page.context_data["scope_only"] is True
+        assert list(page.context_data["form"].fields) == ["group"]
+        assert "content-main" in page.content.decode()
+
+    def test_the_page_given_its_scope_runs_the_checks(self, editor: Any, note: Note) -> None:
+        url = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        url = url.context_data["spec_object_actions"][0]["url"]
+        page = client(editor).get(f"{url}?group=1")
+        assert page.status_code == 200
+        assert "scope_only" not in page.context_data
+
+    def test_a_bulk_action_keeps_its_selection_through_the_scope_page(
+        self, editor: Any, note: Note
+    ) -> None:
+        url = reverse("context_admin:dispatch_app_note_many")
+        scope = client(editor).get(f"{url}?pks={note.pk}")
+        assert scope.context_data["scope_only"] is True
+        assert (("pks", str(note.pk))) in scope.context_data["kept"]
+        shown = client(editor).get(f"{url}?pks={note.pk}&group=1")
+        assert shown.status_code == 200
+        assert list(shown.context_data["target"]) == [note]
+        done = client(editor).post(f"{url}?pks={note.pk}", {"group": "1"})
+        assert done.status_code == 302
+        assert Note.objects.get().archived is True
 
 
 class TestTheDropdownEntry:

@@ -47,6 +47,7 @@ from django_spec_html.views.utils import (
     form_values,
     page_form_kwargs,
     refusal_tree,
+    scope_fields,
     trigger_name,
     with_binding,
     without_errors,
@@ -804,6 +805,9 @@ def _page_form(
 ) -> forms.BaseForm:
     """The page's form, as ``_built_form`` builds it, with the binding's fields held."""
     form = _built_form(form_class, target, keywords, **bound)
+    if spec.context_arguments is not None:
+        form.fields = {**scope_fields(spec, served.captured), **form.fields}
+        form.initial = {**served.scope, **form.initial}
     if spec.partial:
         form.use_required_attribute = False
     server = served.server

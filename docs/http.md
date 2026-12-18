@@ -229,12 +229,15 @@ is: `true`, `false`, `1` or `0`. A checkbox with no `value` attribute posts
 
 ### The URL kwargs
 
-**The URL kwargs are arguments too**, merged last so the route wins a clash, as
-it does in djangorestframework-services. A client-supplied value must not move
-the route's scope: a POST to `/notes/4/rename/` whose body says `"pk": 9`
-renames note 4 or nothing. A path segment with no converter arrives as a
-string and goes through `coerce_flat` like a query value. Every URL kwarg is
-an argument, so the spec declares each one.
+**The URL kwargs are arguments too**, merged by the kernel's
+[`merge_sources`][django_service_specs.sources.merge_sources.merge_sources].
+The route names the resource: a client-supplied value must not move the
+route's scope, so a POST to `/notes/4/rename/` whose body says `"pk": 9` is
+refused as `ConflictingArguments`, a 400 naming `pk`. A body repeating the
+route's value (`"pk": 4`, or `"4"` where the parameter is an integer) agrees
+and is no clash. A path segment with no converter arrives as a string and goes
+through `coerce_flat` like a query value. A kwarg the spec declares is an
+argument.
 
 **A kwarg named like a field of the spec's Validator is the caller's, and no
 argument.** A capture holds the URL converter's `to_python()` value, and a
@@ -251,11 +254,19 @@ rename makes a URL value a field's: a `route_kwargs` mapping or allow-list
 naming a field is refused by `as_view()`, with the kernel's message.
 
 A route capturing a kwarg its spec
-does not declare raises `ImproperlyConfigured` on the first request it
-serves, under either `unknown_arguments` policy: the mismatch is the host's,
-wrong for every request, and a 400 would tell the client it had sent
-something wrong. A host scoping by a kwarg its spec does not take says so
-with `route_kwargs`.
+does not declare is no error: the kwarg is no argument, and stays on
+`view.kwargs` for a provider to read, as an `include()` prefix's captures do.
+A route capturing a name the server fills (`server_arguments`) is refused with
+the kernel's
+[`check_sources`][django_service_specs.sources.check_sources.check_sources], as
+`ImproperlyConfigured`, on every request: the route is the host's, and may not
+contradict the host's own binding.
+
+**Where an argument comes from** is the kernel's rule, and the JSON views run the kernel's own
+conformance table, [`SOURCE_CASES`][django_service_specs.sources.source_cases.SOURCE_CASES],
+against `request_arguments` on the query, a form and a JSON body alike: a capture and a value
+sent agree or are refused, an undeclared capture is no argument, and a name the server fills is
+never the caller's.
 
 ### Kwargs a spec does not read
 
@@ -264,15 +275,14 @@ including one whose spec reads no `team`. `route_kwargs` on either JSON view
 and on [the page](pages.md), or on `dispatch_request` and `request_arguments`, says which kwargs fill which
 parameters:
 
-- **`None`**, the default, is the strict rule above.
+- **`None`**, the default, is the rule above.
 - **A mapping** from a captured name to the parameter it fills, or to `None`
   to drop it: `{"note": "pk", "team": None}`. A kwarg the mapping does not
-  mention is still held to the strict rule, so a typo in a route is still
-  caught.
+  mention is read by the rule above.
 - **A tuple of names** is an allow-list: each passes under its own name, and
   every other kwarg is dropped.
 
-Each refusal is `ImproperlyConfigured`, as the strict rule's is. On a view,
+Each refusal is `ImproperlyConfigured`. On a view,
 `as_view()` refuses a bare string (a `TypeError`), and a target or an allowed
 name the spec does not declare, when the URLconf is imported. Two kwargs
 filling one parameter are refused on the request that captures both, since a
@@ -337,7 +347,7 @@ docs/examples/http.py:request
 
 Every route under the `teams/<team>/` prefix captures `team`, which the spec
 does not read as an argument: `route_kwargs = {"team": None}` drops it from the
-route's arguments, and every other kwarg is still held strict, while
+route's arguments, while
 `get_pool_seeds` hands it to the call as a seed. The server chooses the order,
 so a client's `?ordering=` is dropped. It is declared, so `as_view()` checks
 the name when the URLconf is imported, and `get_server_arguments` varies the
@@ -440,9 +450,10 @@ JSON Schema it is:
 
 | Refusal | Status | Body |
 | --- | --- | --- |
-| `InvalidArguments` | 400 | the error tree |
+| `InvalidArguments`, `ConflictingArguments` | 400 | the error tree |
 | `ServiceValidationError` | 400 | its detail, as a field map |
 | `PermissionCheckDenied`, `NotPermitted`, `PrincipalUnavailable` | 403 | `{"detail": message}` |
+| `ContextRowNotFound` | 404 | `{"detail": message}` |
 | `ServiceNotFound` | 404 | `{"detail": message}` |
 | `ActionUnavailable` | 409 | `{"detail": message, "code": code}` |
 | `ServiceConflict` | 409 | `{"detail": message}` |
