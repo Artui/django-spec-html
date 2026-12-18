@@ -85,6 +85,7 @@ from django_service_specs import (
     dispatch,
     enforce_affordances,
     file_output,
+    flat_arguments,
     present,
     project_payload,
     resolve_seeds,
@@ -127,6 +128,16 @@ _SPEC_RESULT: Final = "spec-result"
 
 SPEC_RESULTS: Final = "spec-results"
 """The fragment a selector page's results are, at ``<template_name>#spec-results`` by default."""
+
+_SCOPE_TEMPLATE: Final = "django_spec_html/spec_scope.html"
+_SCOPE_FIELDS: Final = MappingProxyType(
+    {
+        "integer": forms.IntegerField,
+        "number": forms.FloatField,
+        "boolean": forms.BooleanField,
+    }
+)
+"""The form field a scope parameter's declared type reads as; any other type is text."""
 
 _SHIPPED_FRAGMENTS: Final = MappingProxyType(
     {
@@ -245,6 +256,20 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
             )
         return self.render_to_response(context, status=status)
 
+    def _scope_page(
+        self, spec: ServiceSpec | SelectorSpec, scope: Mapping[str, Any]
+    ) -> HttpResponse:
+        """The scope's own form, answered before any check runs: the page waits for its scope."""
+        form = scope_form(spec, scope)
+        context = self.get_context_data(form=form, scope_only=True)
+        return self.response_class(
+            request=self.request,
+            template=_SCOPE_TEMPLATE,
+            context=context,
+            using=self.template_engine,
+            content_type=self.content_type,
+        )
+
 
 class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
     """Everything a spec served as a page shares, whatever the page renders for its post."""
@@ -294,10 +319,13 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
     ) -> HttpResponse:
         """The page GET renders, its form bound by ``bound`` for a post that does not commit."""
         spec = self._checked_spec()
-        served = self._served(request)
+        scope = scope_read(spec, request.POST if request.method == "POST" else request.GET)
+        if scope_missing(spec, scope):
+            return self._scope_page(spec, scope)
+        served = dataclasses.replace(self._served(request), scope=scope)
         principal, grant, seeds = admitted(spec, request, url_kwargs, served)
         try:
-            target, _ = _found(
+            target, grant, seeds = _found(
                 spec,
                 principal,
                 grant,
@@ -334,18 +362,21 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         if self.actions is not None:
             self.action_name = _chosen(self.actions, request)
         spec = self._checked_spec()
-        served = self._served(request)
+        scope = scope_read(spec, request.POST)
+        if scope_missing(spec, scope):
+            return self._scope_page(spec, scope)
+        served = dataclasses.replace(self._served(request), scope=scope)
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         target: Any = UNSET
         shown_actions: Mapping[str, ServiceSpec] | None = None
         with suppress(InvalidArguments):
-            target, grant = _found(
+            target, grant, seeds = _found(
                 spec, principal, grant, seeds, kwargs, served, not_found=self.route_refusal_404
             )
             shown_actions = self.actions
         form = self._form(spec, principal, target, served, data=request.POST, files=request.FILES)
         try:
-            read = self._arguments(form, spec, kwargs, served)
+            read = {**self._arguments(form, spec, kwargs, served), **scope}
             result = dispatch(
                 spec,
                 principal=principal,
@@ -428,6 +459,10 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         specs = [self._checked_spec()] if self.actions is None else self.actions.values()
         if any(file_output(each) is not None for each in specs):
             kwargs.setdefault("presents_file", True)
+        if self._checked_spec().context_arguments is not None:
+            carried = self.request.POST if self.request.method == "POST" else self.request.GET
+            scope = scope_read(self._checked_spec(), carried)
+            kwargs.setdefault("scope_inputs", list(scope.items()))
         way_back = self.get_redirect_url()
         if way_back:
             kwargs.setdefault("redirect_field_name", self.redirect_field_name)
@@ -661,6 +696,8 @@ class Served:
     the form's keywords and dispatch, so a stage reads what an earlier one put
     there (test_the_checks_the_affordances_the_form_and_the_service_share_one_dict).
     """
+    scope: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    """The spec's ``context_arguments`` the request carries, read once and coerced."""
 
 
 def _page_specs(cls: type[SpecPageBase], initkwargs: Mapping[str, Any]) -> list[tuple[str, Any]]:
@@ -881,14 +918,16 @@ def admitted(
     request: HttpRequest,
     url_kwargs: Mapping[str, Any],
     served: Served,
-) -> tuple[Any, Grant, CallSeeds]:
-    """The principal, its grant and the request's seeds, once the checks pass."""
+) -> tuple[Any, Grant | None, CallSeeds | None]:
+    """The principal, its grant and seeds once checked; a context spec waits for its scope."""
     route = route_arguments(
         spec, url_kwargs, route_kwargs=served.route_kwargs, call_context=served.call_context
     )
     refuse_server_owned(route, url_kwargs, served.route_kwargs, server_names(served.server))
     try:
         principal = request_principal(request)
+        if spec.context_arguments is not None:
+            return principal, None, None
         seeds = resolve_seeds(
             spec, principal=principal, pool_seeds=served.seeds, call_context=served.call_context
         )
@@ -907,17 +946,17 @@ def admitted(
 def _found(
     spec: ServiceSpec,
     principal: Any,
-    grant: Grant,
-    seeds: CallSeeds,
+    grant: Grant | None,
+    seeds: CallSeeds | None,
     url_kwargs: Mapping[str, Any],
     served: Served,
     *,
     not_found: bool,
     ask_scope: bool = False,
-) -> tuple[Any, Grant]:
+) -> tuple[Any, Grant | None, CallSeeds | None]:
     """The row, set or ``None`` the post acts on, and the grant vouching for it."""
     route = coerced_route(spec, url_kwargs, served, not_found=not_found)
-    arguments = with_binding(spec, route, served)
+    arguments = {**with_binding(spec, route, served), **served.scope}
     try:
         if spec.many and spec.collection_selector_spec is None:
             if ask_scope:
@@ -925,13 +964,13 @@ def _found(
                     spec,
                     principal,
                     None,
-                    grant=grant,
+                    grant=cast("Grant", grant),
                     arguments=arguments,
-                    seeds=seeds,
+                    seeds=cast("CallSeeds", seeds),
                     pool_seeds=served.seeds,
                     call_context=served.call_context,
                 )
-            return UNSET, grant
+            return UNSET, grant, seeds
         resolved = resolve_target(
             spec,
             principal=principal,
@@ -946,7 +985,50 @@ def _found(
     if isinstance(resolved, DispatchResult):
         raise Http404
     target, found = resolved
-    return target, found
+    return target, found, resolved.seeds if spec.context_arguments is not None else seeds
+
+
+def scope_read(spec: ServiceSpec | SelectorSpec, data: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``context_arguments`` ``data`` carries, coerced; empty when none reads."""
+    context = spec.context_arguments
+    if context is None:
+        return {}
+    try:
+        return coerce_flat(context.parameters, flat_arguments(context.parameters, data))  # ty: ignore[invalid-argument-type]
+    except InvalidArguments:
+        return {}
+
+
+def scope_form(spec: ServiceSpec | SelectorSpec, scope: Mapping[str, Any]) -> forms.Form:
+    """A form of the spec's ``context_arguments``, each prefilled from ``scope``."""
+    form = forms.Form(initial=dict(scope))
+    form.fields.update(scope_fields(spec))
+    return form
+
+
+def scope_fields(spec: ServiceSpec | SelectorSpec) -> dict[str, forms.Field]:
+    """One form field per ``context_arguments`` parameter, by the type it declares."""
+    context = spec.context_arguments
+    fields: dict[str, forms.Field] = {}
+    for each in () if context is None else context.parameters:
+        field_class = _SCOPE_FIELDS.get(each.type, forms.CharField)
+        required = each.required and each.type != "boolean"
+        fields[each.name] = field_class(required=required)
+    return fields
+
+
+def scope_names(spec: ServiceSpec | SelectorSpec) -> frozenset[str]:
+    """The names of the spec's ``context_arguments``, which the scope form supplies."""
+    context = spec.context_arguments
+    return frozenset() if context is None else frozenset(context.parameters.names())
+
+
+def scope_missing(spec: ServiceSpec | SelectorSpec, scope: Mapping[str, Any]) -> bool:
+    """Whether the spec declares a scope the request does not yet carry whole."""
+    context = spec.context_arguments
+    if context is None:
+        return False
+    return any(each.required and each.name not in scope for each in context.parameters)
 
 
 def coerced_route(
@@ -1000,11 +1082,20 @@ def _denied(
     denied = set()
     ran = chosen or next(iter(actions or ()), None)
     for name, each in (actions or {}).items():
-        if name == ran:
+        if name == ran or each.context_arguments is not None:
             continue
         try:
             principal, grant, seeds = admitted(each, request, url_kwargs, served)
-            _admitted_to(each, principal, grant, seeds, url_kwargs, served, target, not_found)
+            _admitted_to(
+                each,
+                principal,
+                cast("Grant", grant),
+                cast("CallSeeds", seeds),
+                url_kwargs,
+                served,
+                target,
+                not_found,
+            )
         except (PermissionDenied, Http404):
             denied.add(name)
     return frozenset(denied)

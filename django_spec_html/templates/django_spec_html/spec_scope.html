@@ -1,0 +1,5 @@
+{% extends "django_spec_html/base.html" %}{% load i18n %}
+{% block title %}{% translate "Scope" %}{% endblock %}
+{% block content %}<form method="get">
+{{ form.as_p }}<button type="submit">{% translate "Continue" %}</button>
+</form>{% endblock %}

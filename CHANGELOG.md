@@ -11,21 +11,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - **Floors `django-service-specs>=0.47.0`** (was 0.41.0), and the lock pins 0.47.0. Kernel
-  0.42.0 to 0.47.0 owe nothing else in code. The target display inherits 0.45.0:
-  a hidden field inside a tuple of rows is no longer shown. `output_field_roles`, `kind`, `raw_values` and `context_arguments`
-  are not used here.
+  0.42.0 to 0.47.0 owe nothing else in code beyond what is listed here. The target display
+  inherits 0.45.0: a hidden field inside a tuple of rows is no longer shown.
+  `output_field_roles`, `kind` and `raw_values` are not used here.
 
 ### Fixed
 - **A spec declaring `context_arguments` no longer breaks the admin's change page and
   changelist.** `SpecActionsMixin` asked the spec's check with no arguments to hand, which the
   kernel (0.44.0) answers with `TypeError` for a check reading the built context, so both pages
-  answered 500. The admin now offers no link or dropdown entry for such a spec: no page of this
-  package serves one yet, since the pages resolve seeds the kernel refuses for it.
+  answered 500. The admin now offers such a spec's action, and its page serves it (see Added).
 
 ### Added
 - **`ContextRowNotFound` has a row of its own in the refusal map**, above `ServiceNotFound`:
   404, a denial, as before. Kernel 0.47.0 raises it, a subclass of `ServiceNotFound`, when
   a `ContextArguments` build finds no row; the answer on the wire is unchanged.
+- **`SpecFormView`, `SpecConfirmView` and `SpecSelectorView` serve a spec declaring
+  `context_arguments`**, and the admin's object and bulk actions with them. A page asked
+  with none of the scope renders the scope's own fields and runs no check or `build`; once it
+  carries one (the posted form, or the query string on a GET), the page locates the row
+  through the kernel's `resolve_target`, so `build` is asked once per request and its seeds
+  reach the checks and the call. The form page lists the scope's fields ahead of the
+  spec's own, the confirmation page reposts the scope as hidden fields. A scope with no row
+  answers 404 and a `build` that refuses answers as the kernel's refusal rows do; scope
+  `build`'s lookup to the caller's own rows, so a row the caller cannot see answers as one
+  that is not there. `SpecFormSetView` leaves such a spec out and refuses it at `as_view()`.
 
 ## [0.19.0] — 2026-12-09
 

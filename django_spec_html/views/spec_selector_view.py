@@ -63,6 +63,8 @@ from django_spec_html.views.utils import (
     fallback_label,
     refusal_code,
     refusal_tree,
+    scope_missing,
+    scope_read,
     spec_named,
     with_binding,
     without_errors,
@@ -313,6 +315,9 @@ class SpecSelectorView(SpecRequestBase):
     def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """The page: the spec's rows, or the refusal of the query that asked for them."""
         spec = self._checked_spec
+        scope = scope_read(spec, request.GET)
+        if scope_missing(spec, scope):
+            return self._scope_page(spec, scope)
         served = self._served(request)
         principal, grant, seeds = admitted(spec, request, kwargs, served)
         if self.route_refusal_404:

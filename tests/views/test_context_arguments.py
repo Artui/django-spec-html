@@ -1,0 +1,204 @@
+from __future__ import annotations
+
+import types
+from typing import Any
+
+import pytest
+from django import forms
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from django.urls import path
+from django_service_specs import (
+    ContextArguments,
+    FormValidator,
+    Parameter,
+    Parameters,
+    PermissionCheck,
+    ServiceSpec,
+)
+
+from django_spec_html.views.spec_confirm_view import SpecConfirmView
+from django_spec_html.views.spec_form_set_view import SpecFormSetView
+from django_spec_html.views.spec_form_view import SpecFormView
+from tests.dispatch.utils import OPEN, make_user
+from tests.dispatch_app.models import Note
+from tests.http.utils import FACTORY, signed_in
+from tests.views.test_spec_confirm_view import ONE_NOTE, archive
+from tests.views.test_spec_selector_view import listing, shown
+
+pytestmark = pytest.mark.django_db
+
+urlpatterns = [path("done/", lambda request: HttpResponse(), name="done")]
+BUILT: list[int] = []
+ASKED: list[str] = []
+
+
+def shelf_view(*, user: Any, arguments: Any) -> dict[str, Any]:
+    BUILT.append(arguments["shelf"])
+    shelf = get_object_or_404(Note.objects.filter(owner=user), pk=arguments["shelf"])
+    return {"view": types.SimpleNamespace(kwargs={"shelf": shelf})}
+
+
+class OnAnOpenShelf(PermissionCheck):
+    message = "That shelf is locked."
+
+    def has_permission(self, principal: Any, spec: Any, *, view: Any) -> bool:
+        ASKED.append("class")
+        return view.kwargs["shelf"].title != "Locked"
+
+
+SHELF = ContextArguments(
+    parameters=Parameters.of(Parameter("shelf", "integer", required=True)), build=shelf_view
+)
+
+
+class TitleForm(forms.Form):
+    title = forms.CharField()
+
+
+def rename(*, instance: Note, data: Any) -> Note:
+    instance.title = data["title"]
+    instance.save(update_fields=["title"])
+    return instance
+
+
+CONFIRM = ServiceSpec(
+    service=archive,
+    permissions=[OnAnOpenShelf()],
+    context_arguments=SHELF,
+    instance_selector_spec=ONE_NOTE,
+)
+FORM = ServiceSpec(
+    service=rename,
+    permissions=[OnAnOpenShelf()],
+    validator=FormValidator(TitleForm),
+    context_arguments=SHELF,
+    instance_selector_spec=ONE_NOTE,
+)
+
+
+@pytest.fixture(autouse=True)
+def fresh(settings: Any) -> None:
+    settings.ROOT_URLCONF = __name__
+    BUILT.clear()
+    ASKED.clear()
+
+
+@pytest.fixture
+def ada() -> Any:
+    return make_user("ada")
+
+
+@pytest.fixture
+def note(ada: Any) -> Note:
+    return Note.objects.create(owner=ada, title="Buy milk")
+
+
+def confirm(**initkwargs: Any) -> Any:
+    return SpecConfirmView.as_view(
+        spec=CONFIRM, success_url="/done/", route_kwargs=("pk",), **initkwargs
+    )
+
+
+def form_page() -> Any:
+    return SpecFormView.as_view(spec=FORM, success_url="/done/", route_kwargs=("pk",))
+
+
+def rendered(response: Any) -> Any:
+    response.render()
+    return response
+
+
+class TestAPageGivenNoScope:
+    def test_a_get_renders_the_scope_fields_alone_and_asks_no_check(
+        self, ada: Any, note: Note
+    ) -> None:
+        response = rendered(confirm()(signed_in(FACTORY.get("/"), ada), pk=note.pk))
+        assert response.status_code == 200
+        assert response.context_data["scope_only"] is True
+        assert list(response.context_data["form"].fields) == ["shelf"]
+        assert (ASKED, BUILT) == ([], [])
+
+    def test_a_scope_that_does_not_read_is_asked_for_again(self, ada: Any, note: Note) -> None:
+        response = rendered(confirm()(signed_in(FACTORY.get("/?shelf=abc"), ada), pk=note.pk))
+        assert response.context_data["scope_only"] is True
+        assert BUILT == []
+
+    def test_a_post_without_it_runs_nothing(self, ada: Any, note: Note) -> None:
+        response = rendered(confirm()(signed_in(FACTORY.post("/"), ada), pk=note.pk))
+        assert response.context_data["scope_only"] is True
+        assert Note.objects.get().archived is False
+
+
+class TestAConfirmationGivenAScope:
+    def test_a_get_with_the_scope_shows_the_row(self, ada: Any, note: Note) -> None:
+        request = signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada)
+        response = rendered(confirm()(request, pk=note.pk))
+        assert response.context_data["target"] == note
+        assert "scope_only" not in response.context_data
+        assert [note.pk] == BUILT
+
+    def test_a_post_runs_the_call_and_asks_build_once(self, ada: Any, note: Note) -> None:
+        request = signed_in(FACTORY.post("/", {"shelf": str(note.pk)}), ada)
+        response = confirm()(request, pk=note.pk)
+        assert response.status_code == 302
+        assert Note.objects.get().archived is True
+        assert [note.pk] == BUILT
+
+    def test_a_shelf_that_is_not_the_callers_answers_as_one_that_is_not_there(
+        self, ada: Any, note: Note
+    ) -> None:
+        theirs = Note.objects.create(owner=make_user("bo"), title="Theirs")
+        for missing in (theirs.pk, theirs.pk + 1000):
+            request = signed_in(FACTORY.get(f"/?shelf={missing}"), ada)
+            with pytest.raises(Http404):
+                confirm()(request, pk=note.pk)
+
+    def test_a_refusal_by_the_check_is_a_403(self, ada: Any) -> None:
+        locked = Note.objects.create(owner=ada, title="Locked")
+        request = signed_in(FACTORY.get(f"/?shelf={locked.pk}"), ada)
+        with pytest.raises(PermissionDenied):
+            confirm()(request, pk=locked.pk)
+
+
+class TestAFormGivenAScope:
+    def test_the_scope_fields_come_ahead_of_the_specs_own(self, ada: Any, note: Note) -> None:
+        response = rendered(
+            form_page()(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada), pk=note.pk)
+        )
+        assert list(response.context_data["form"].fields) == ["shelf", "title"]
+        assert response.context_data["form"]["shelf"].value() == note.pk
+
+    def test_a_post_renames_the_note(self, ada: Any, note: Note) -> None:
+        data = {"shelf": str(note.pk), "title": "Fresh"}
+        response = form_page()(signed_in(FACTORY.post("/", data), ada), pk=note.pk)
+        assert response.status_code == 302
+        assert Note.objects.get().title == "Fresh"
+        assert [note.pk] == BUILT
+
+
+class TestASelectorPage:
+    def test_it_reads_the_scope_from_its_query_string(self, ada: Any, note: Note) -> None:
+        spec = listing(context_arguments=SHELF, selector=lambda: Note.objects.all())
+        response = shown(spec, f"shelf={note.pk}", user=ada)
+        assert response.status_code == 200
+        assert [note.pk] == BUILT
+
+    def test_without_it_the_scope_fields_come_first(self, ada: Any) -> None:
+        spec = listing(context_arguments=SHELF, selector=lambda: Note.objects.all())
+        response = shown(spec, "", user=ada)
+        assert response.context_data["scope_only"] is True
+        assert BUILT == []
+
+
+def test_a_formset_page_is_named_as_left_out() -> None:
+    spec = ServiceSpec(
+        service=rename,
+        permissions=OPEN,
+        validator=FormValidator(TitleForm),
+        context_arguments=SHELF,
+        many=True,
+    )
+    with pytest.raises(ImproperlyConfigured, match="context_arguments"):
+        SpecFormSetView.as_view(spec=spec, success_url="/done/")

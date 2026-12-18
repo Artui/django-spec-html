@@ -315,7 +315,6 @@ class ScopedByContextAdmin(SpecActionsMixin, admin.ModelAdmin):
             ),
             "Archive this %(verbose_name)s",
             "pk",
-            {"posted_arguments": ("group",)},
         ),
     )
 
@@ -464,12 +463,25 @@ class TestTheObjectToolsLink:
 
 
 class TestASpecBuildingItsContext:
-    def test_a_spec_declaring_context_arguments_is_not_offered(
+    def test_the_action_is_offered_and_its_page_asks_for_the_scope(
         self, editor: Any, note: Note
     ) -> None:
-        response = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
-        assert response.status_code == 200
-        assert response.context_data["spec_object_actions"] == []
+        change = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        assert [each["label"] for each in change.context_data["spec_object_actions"]] == [
+            "Archive this note"
+        ]
+        url = change.context_data["spec_object_actions"][0]["url"]
+        page = client(editor).get(url)
+        assert page.status_code == 200
+        assert page.context_data["scope_only"] is True
+        assert list(page.context_data["form"].fields) == ["group"]
+
+    def test_the_page_given_its_scope_runs_the_checks(self, editor: Any, note: Note) -> None:
+        url = client(editor).get(f"/context/dispatch_app/note/{note.pk}/change/")
+        url = url.context_data["spec_object_actions"][0]["url"]
+        page = client(editor).get(f"{url}?group=1")
+        assert page.status_code == 200
+        assert "scope_only" not in page.context_data
 
 
 class TestTheDropdownEntry:

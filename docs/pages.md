@@ -787,6 +787,26 @@ page asks it with before it offers the form, so a branch it does not know is
 renders disabled with `draft` selected, and a posted status is dropped: every
 book it adds is a draft.
 
+## A spec that builds its own context
+
+A spec declaring `context_arguments` names, in the kernel's `ContextArguments`, the arguments
+of its scope, and a `build` that turns them into the context its checks read: a shelf, a
+tenant, a project. `SpecFormView`, `SpecConfirmView` and `SpecSelectorView` serve one, and
+so does `SpecActionsMixin`; `SpecFormSetView` does not, and refuses it at `as_view()`.
+
+The page waits for the scope before it asks anything of the spec. A GET or a post that does not
+carry every required scope argument renders the scope's own fields, a form that submits by GET,
+with `scope_only` in the context, and runs no check and no `build`. Once the request carries the
+scope, the posted form on a post, the query string on a GET, the page runs the whole call:
+`build` once, the class-level check, the row's lookup and its checks, then the call. The form
+page lists the scope's fields ahead of the spec's own; the confirmation page reposts the scope
+it was given as hidden fields, under `scope_inputs`.
+
+A scope that names no row answers 404 (`ContextRowNotFound`), and a `build` that raises
+`PermissionDenied` answers 403, both as the refusal map reads them. The page rewrites neither:
+make `build` look the row up in the caller's own rows, `get_object_or_404(Shelf.objects.filter(owner=user), pk=...)`,
+so a row the caller may not see and a row that is not there both answer 404.
+
 ## An operation that is unavailable
 
 A spec's [`Affordance`][django_service_specs.types.affordance.Affordance]
