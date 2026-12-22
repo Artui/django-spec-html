@@ -46,6 +46,7 @@ _ADMIN_URL_NAMES: Final = frozenset({"add", "change", "changelist", "delete", "h
 _OWNED: Final = frozenset(
     {
         "fragment_template_name",
+        "get_principal",
         "get_server_arguments",
         "route_kwargs",
         "served_spec",
@@ -60,9 +61,10 @@ _OWNED: Final = frozenset(
 
 The route and the selection are how the admin reaches the target, the
 templates are the admin's chrome around the shipped fragments, and a success
-returns to the admin's own page. The binding is the selection's on a
-changelist action, so neither kind takes one: a value the server answers for
-comes from a pool seed instead."""
+returns to the admin's own page. The principal is the staff member who signed
+in, whose permissions and rows the admin's scope reads. The binding is the
+selection's on a changelist action, so neither kind takes one: a value the
+server answers for comes from a pool seed instead."""
 
 _SLUG: Final = re.compile(r"[-a-zA-Z0-9_]+\Z")
 

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] — 2026-12-22
+
+### Added
+- **`get_principal(request)` on the four pages, `SpecView` and `AsyncSpecView`** answers whom a
+  request runs as, `request.user` unless a subclass or `as_view(get_principal=...)` says
+  otherwise. It may answer a user, the kernel's `ActingFor`, or its `Impersonating`, a support
+  agent logged in as a customer. Once the project's policy allows it, an impersonation's subject is
+  `request.user`, and from Django 5.0 what `request.auser()` answers, from the end of the view's
+  `setup()`; the other two leave `request.user` alone. `handed_principal(request)` is the answer,
+  for a second call of the view's own. It is asked once per request, may refuse with `NotPermitted` or
+  `PrincipalUnavailable` (403), and a deactivated account it names is refused. A view that does
+  not override it is unchanged. The kernel refuses every impersonation until
+  `SERVICE_SPECS_IMPERSONATION_POLICY` names a policy.
+- **`impersonator` in a page's template context**, the person really there, on an impersonated
+  page only. This package ships no banner, page or session key: the new Impersonation page of the
+  docs shows a host's own.
+- **`principal=` on `dispatch_request`, `adispatch_request` and `request_principal`**, for a view
+  of a project's own.
+- **A page whose spec sets `allow_impersonation=False` refuses an impersonation before it shows
+  its form or asks for its scope**, on GET and on POST, and an `actions` page disables the button
+  of an action that refuses one.
+
+### Changed
+- **Floors `django-service-specs>=0.50.0`** (was 0.49.0), and the lock pins 0.50.0. Its reserved
+  name `impersonator` reaches a project's specs: a parameter of that name is refused with
+  `ImproperlyConfigured` by `as_view()`, a Validator's top-level field when a request reaches the
+  spec, and a seed with `ValueError` where the `PoolSeeds` is built. To migrate, rename it, and the key callers send. Nothing else is owed.
+- **`SpecActionsMixin` refuses `get_principal` in `page_kwargs`**: an admin action runs as the
+  staff member who signed in, whose permissions and rows the admin's scope reads.
+
 ### Removed
 - **Python 3.10.** `requires-python` is `>=3.11`; Python 3.10 reached its end of life in
   October 2026. 0.21.0 is the last release that supports it, and pip keeps an install on 3.10
@@ -1181,7 +1211,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/Artui/django-spec-html/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/Artui/django-spec-html/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Artui/django-spec-html/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Artui/django-spec-html/compare/v0.18.0...v0.19.0

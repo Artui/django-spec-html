@@ -26,6 +26,8 @@ and the admin face the pages are served from too:
   serves a spec's page as a Django admin action, on one row from its change
   page or on the rows selected in its changelist, inside the admin's chrome
   and its scope.
+- **[Impersonation](impersonation.md).** A page or a JSON view served to a
+  support agent as the customer they are logged in as, with the agent named.
 
 ```python
 from django_spec_html import SpecActionsMixin, SpecFormView, SpecSelectorView, SpecView
@@ -38,7 +40,7 @@ pip install django-spec-html
 ```
 
 It installs [`django-service-specs`](https://artui.github.io/django-service-specs/), the kernel whose specs it serves,
-from 0.49.0, on Python 3.11 and Django 4.2 or later. The JSON views need no
+from 0.50.0, on Python 3.11 and Django 4.2 or later. The JSON views need no
 entry in `INSTALLED_APPS`; the pages' default templates are found as any app's
 are, so list `django_spec_html` there to use them, or give each page a
 `template_name` of its own ([the page's template](pages.md#the-pages-template)).

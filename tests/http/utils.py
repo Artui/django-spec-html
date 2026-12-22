@@ -6,6 +6,7 @@ from typing import Any, TypedDict
 
 import pytest
 from django import forms
+from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import QuerySet
 from django.http import HttpRequest, HttpResponseBase
@@ -15,6 +16,7 @@ from django_service_specs import (
     AdditionalInputRequired,
     Affordance,
     FormValidator,
+    Impersonating,
     JsonSchemaRegistry,
     Output,
     Parameter,
@@ -410,3 +412,35 @@ def handed_spec(handed: Handed, **kwargs: Any) -> ServiceSpec:
 
 HANDED_STAGES = frozenset({"selector", "class", "object", "affordance", "form", "service"})
 """Every stage of ``handed_spec`` a call reaching its service runs."""
+
+
+POLICY = "tests.http.utils.staff_may"
+
+
+def staff_may(actor: Any, subject: Any) -> bool:
+    return actor.is_staff
+
+
+POLICY_ASKED: list[Any] = []
+
+
+def counted(actor: Any, subject: Any) -> bool:
+    POLICY_ASKED.append(subject)
+    return True
+
+
+def nobody_may(actor: Any, subject: Any) -> bool:
+    return False
+
+
+class HeaderNames:
+    """A view mixin answering an impersonation, as ``X-As`` names the subject; counts its calls."""
+
+    asked: list[Any] = []
+
+    def get_principal(self, request: HttpRequest) -> Any:
+        self.asked.append(request.user.username)
+        name = request.headers.get("X-As")
+        if name is None:
+            return super().get_principal(request)  # ty: ignore[unresolved-attribute]
+        return Impersonating(request.user, get_user_model().objects.get(username=name))

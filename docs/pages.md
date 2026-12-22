@@ -675,6 +675,10 @@ do, with the same attributes and hooks, checked by the same code:
   (`"direction: Select a valid choice. ..."`), or under a confirmation's
   `refusal_redirect` that message and a redirect; and the selector page
   answers 400 with it in `errors`.
+- **`get_principal(request)`**, `request.user` unless overridden, answers whom
+  the page is served to and the post runs as. A support agent logged in as a
+  customer is an `Impersonating`, and the template then has `impersonator`,
+  the agent: see [impersonation](impersonation.md).
 - **`get_pool_seeds(request)`**, `pool_seeds` unless overridden, answers the
   seeds this request's call is resolved with. It is asked once per request,
   and every step that resolves a spec callable is handed what it answered:

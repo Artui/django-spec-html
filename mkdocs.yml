@@ -99,5 +99,6 @@ nav:
   - Serving a read: selectors.md
   - In the admin: admin.md
   - JSON views: http.md
+  - Impersonation: impersonation.md
   - Translations: translations.md
   - API reference: reference.md

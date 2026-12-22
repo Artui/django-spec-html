@@ -49,6 +49,7 @@ from django_service_specs import (
     kernel_spec,
 )
 
+from django_spec_html.http.principal_view import PrincipalView
 from django_spec_html.http.route_arguments import route_arguments
 from django_spec_html.http.unsupported_media_type import UnsupportedMediaType
 from django_spec_html.types.html_transport import HTML_TRANSPORT
@@ -248,7 +249,7 @@ def checked_spec(
     )
 
 
-class SpecViewBase(View):
+class SpecViewBase(PrincipalView):
     """What ``SpecView`` and ``AsyncSpecView`` share: attributes, hooks and served methods."""
 
     spec: ServiceSpec | SelectorSpec | SpecSource | None = None
@@ -316,13 +317,20 @@ class SpecViewBase(View):
 
     def served_hooks(
         self, request: HttpRequest
-    ) -> tuple[ServiceSpec | SelectorSpec | SpecSource, ServerArguments | None, PoolSeeds]:
-        """What every request hook answers for ``request``, each checked as ``as_view()`` was."""
+    ) -> (
+        tuple[Any, ServiceSpec | SelectorSpec | SpecSource, ServerArguments | None, PoolSeeds]
+        | DispatchError
+    ):
+        """What every request hook answers, the principal's first, or that one's refusal."""
+        try:
+            principal = self.handed_principal(request)
+        except (NotPermitted, PrincipalUnavailable) as refused:
+            return refused
         served = self.served_server_arguments(request)
         seeds = checked_seeds(
             type(self).__name__, self.get_pool_seeds(request), self.pool_seeds, served
         )
-        return self._checked_spec(), served, seeds
+        return principal, self._checked_spec(), served, seeds
 
 
 def check_request_hooks(
@@ -334,7 +342,7 @@ def check_request_hooks(
 ) -> None:
     """Refuse, at URLconf import, a view whose request hooks could not serve a request."""
     label = view_class.__name__
-    for hook in ("get_pool_seeds", "get_server_arguments", "served_spec"):
+    for hook in ("get_principal", "get_pool_seeds", "get_server_arguments", "served_spec"):
         if inspect.iscoroutinefunction(_configured(view_class, initkwargs, hook)):
             raise ImproperlyConfigured(
                 f"{label}.{hook} is async, and the view calls it without awaiting it, so "

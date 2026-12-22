@@ -446,7 +446,8 @@ served.
 
 ## Server arguments, seeds and route values
 
-As on every page: a route's captured values are arguments, `pool_seeds` and
+As on every page: `get_principal` answers [whom the page is served
+to](impersonation.md), a route's captured values are arguments, `pool_seeds` and
 `get_pool_seeds` add to the call's seeds, and `server_arguments` fills a
 parameter from the server's side, outranking a value the query string sends
 ([the request](pages.md)). The seeds the spec's checks name are resolved once

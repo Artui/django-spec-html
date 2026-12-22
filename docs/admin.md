@@ -113,6 +113,14 @@ every other row from its spec actions too, whatever the spec's checks or
 selector would admit, and neither the URL nor the query string reaches past
 it.
 
+**An action runs as the staff member who signed in.** `page_kwargs` naming
+`get_principal`, the hook that serves a page
+[as another person](impersonation.md), is refused when the admin is
+registered: the site's gate, the model permissions and `get_queryset()` all
+answer for the signed-in user, so a spec run as someone else would act for one
+person on the rows another may see. To act as a customer, serve the spec on a
+page of its own.
+
 ## Who is offered an action
 
 **Only a principal the spec and the admin both admit.** The object-tools link
