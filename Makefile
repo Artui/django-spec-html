@@ -6,7 +6,7 @@ help:
 	@echo "  test             Run pytest with coverage (100% required)"
 	@echo "  messages         Regenerate the source catalog (needs GNU gettext)"
 	@echo "  messages-check   Fail if the committed source catalog is not what messages writes"
-	@echo "  lint             Run ruff check + ty check"
+	@echo "  lint             Run ruff check, ty check and the import layers"
 	@echo "  lint-fix         Auto-fix lint issues with ruff"
 	@echo "  format           Format with ruff"
 	@echo "  format-check     Verify formatting"
@@ -52,6 +52,7 @@ messages-check: messages
 lint:
 	uv run ruff check .
 	uv run ty check django_spec_html
+	uv run lint-imports
 
 lint-fix:
 	uv run ruff check --fix .

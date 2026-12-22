@@ -4,10 +4,7 @@ from typing import ClassVar
 
 from django_service_specs import DispatchError
 
-
-def gettext_noop(message: str) -> str:
-    """Mark ``message`` as a msgid and return it unchanged."""
-    return message
+from django_spec_html.http.gettext_noop import gettext_noop
 
 
 class UnsupportedMediaType(DispatchError):
