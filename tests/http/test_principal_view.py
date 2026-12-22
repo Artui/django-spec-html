@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.utils.functional import SimpleLazyObject
-from django_service_specs import ActingFor, Impersonating, NotPermitted, PrincipalUnavailable
+from django_service_specs import UNSET, ActingFor, Impersonating, NotPermitted, PrincipalUnavailable
 
 from django_spec_html.http.adispatch_request import adispatch_request
 from django_spec_html.http.async_spec_view import AsyncSpecView
@@ -21,6 +21,7 @@ from tests.http.utils import (
     ASYNC_FACTORY,
     FACTORY,
     POLICY,
+    POLICY_ASKED,
     HeaderNames,
     body,
     notes_spec,
@@ -128,6 +129,75 @@ class TestSpecView:
         assert body(Tokened.as_view(spec=notes_spec())(request)) == [{"title": "Ada's"}]
         assert HeaderNames.asked == ["staff"]
 
+    def test_a_hook_reading_a_user_kept_before_it_was_asked_is_named(self, staff: Any) -> None:
+        class Kept(SpecView):
+            def setup(self, request: Any, *args: Any, **kwargs: Any) -> None:
+                super().setup(request, *args, **kwargs)
+                self.agent = request.user
+
+            def get_principal(self, request: Any) -> Any:
+                return self.agent
+
+        with pytest.raises(ImproperlyConfigured, match=r"Kept.get_principal\(\) reads a user kept"):
+            Kept.as_view(spec=notes_spec())(lazily(FACTORY.get("/"), staff))
+
+    def test_a_view_with_no_hook_hands_nothing(self, staff: Any) -> None:
+        view = SpecView(spec=notes_spec())
+        request = lazily(FACTORY.get("/"), staff)
+        view.setup(request)
+        assert view.handed_principal(request) is UNSET
+
+    def test_what_the_view_was_handed_runs_a_second_call(self, staff: Any, ada: Any) -> None:
+        closed = notes_spec(allow_impersonation=False)
+
+        class Twice(HeaderNames, SpecView):
+            def answer(self, request: Any, *args: Any, **kwargs: Any) -> Any:
+                super().answer(request, *args, **kwargs)
+                whom = request_principal(request, self.handed_principal(request))
+                return dispatch_request(closed, request, principal=whom)
+
+            get = answer
+
+        view = Twice.as_view(spec=notes_spec())
+        assert view(lazily(FACTORY.get("/"), staff)).status_code == 200
+        request = lazily(FACTORY.get("/", headers={"X-As": "ada"}), staff)
+        assert view(request).status_code == 403
+
+    @pytest.mark.parametrize("policy", [None, "tests.http.utils.nobody_may"])
+    def test_a_refused_impersonation_never_seats_the_subject(
+        self, staff: Any, ada: Any, settings: Any, policy: str | None
+    ) -> None:
+        settings.SERVICE_SPECS_IMPERSONATION_POLICY = policy
+        seen: list[Any] = []
+
+        class Early(HeaderNames, SpecView):
+            def dispatch(self, request: Any, *args: Any, **kwargs: Any) -> Any:
+                seen.append(request.user.username)
+                return super().dispatch(request, *args, **kwargs)
+
+        class Hooked(HeaderNames, SpecView):
+            def served_spec(self) -> Any:
+                seen.append(self.request.user.username)
+                return self.spec
+
+        request = lazily(FACTORY.get("/", headers={"X-As": "ada"}), staff)
+        with pytest.raises(PermissionDenied):
+            Early.as_view(spec=notes_spec())(request)
+        assert request.user == staff
+        assert Hooked.as_view(spec=notes_spec())(request).status_code == 403
+        assert (seen, request.user) == ([], staff)
+
+    def test_a_request_with_no_async_reader_is_not_given_one(self, staff: Any) -> None:
+        seen: list[bool] = []
+
+        class Asks(HeaderNames, SpecView):
+            def dispatch(self, request: Any, *args: Any, **kwargs: Any) -> Any:
+                seen.append("auser" in vars(request))
+                return super().dispatch(request, *args, **kwargs)
+
+        Asks.as_view(spec=notes_spec())(signed_in(FACTORY.get("/"), staff))
+        assert seen == [False]
+
     def test_a_request_no_middleware_gave_a_user_may_be_answered_for(self, ada: Any) -> None:
         view = SpecView.as_view(spec=notes_spec(), get_principal=lambda request: ada)
         request = FACTORY.get("/")
@@ -165,10 +235,13 @@ class TestSpecView:
         response = view(lazily(FACTORY.get("/"), staff))
         assert (response.status_code, set(body(response))) == (403, {"detail"})
 
-    def test_a_hook_that_refuses_is_a_403_to_a_mixin_ahead_of_the_view(self, staff: Any) -> None:
+    @pytest.mark.parametrize("refusal", [PrincipalUnavailable, NotPermitted])
+    def test_a_hook_that_refuses_is_a_403_to_a_mixin_ahead_of_the_view(
+        self, staff: Any, refusal: Any
+    ) -> None:
         class Gated(UserPassesTestMixin, SpecView):
             def get_principal(self, request: Any) -> Any:
-                raise PrincipalUnavailable
+                raise refusal
 
             def test_func(self) -> bool:
                 return self.request.user.is_staff
@@ -241,13 +314,16 @@ class TestTheFunctions:
         assert await request.auser() is ada
 
     def test_reading_the_same_principal_twice_seats_the_same_person(
-        self, staff: Any, ada: Any
+        self, staff: Any, ada: Any, settings: Any
     ) -> None:
+        settings.SERVICE_SPECS_IMPERSONATION_POLICY = "tests.http.utils.counted"
+        POLICY_ASKED.clear()
         request = lazily(FACTORY.get("/"), staff)
         principal = Impersonating(request.user, ada)
         assert request_principal(request, principal) is principal
         assert request_principal(request, principal) is principal
         assert request.user is ada
+        assert [ada] == POLICY_ASKED
 
     async def test_a_deactivated_principal_handed_is_refused_and_not_seated(
         self, staff: Any, ada: Any

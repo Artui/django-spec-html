@@ -255,7 +255,7 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, PrincipalView):
         """Django's context, and on an impersonated page ``impersonator``, the actor behind it."""
         principal = self.handed_principal(self.request)
         if isinstance(principal, Impersonating):
-            kwargs.setdefault("impersonator", principal.actor)
+            kwargs["impersonator"] = principal.actor
         return super().get_context_data(**kwargs)
 
     def _rendered(self, context: dict[str, Any], *, status: int) -> HttpResponse:
@@ -279,6 +279,8 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, PrincipalView):
     ) -> Served | HttpResponse:
         """The served request with its scope read, or the scope page where one is wanting."""
         served = self._served(request)
+        if spec.context_arguments is not None:
+            _admit_impersonation(spec, served)
         scope = scope_read(spec, data)
         captured = frozenset(
             route_arguments(
@@ -286,7 +288,6 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, PrincipalView):
             )
         )
         if scope_missing(spec, scope.keys() | captured):
-            _admit_impersonation(spec, served)
             return self._scope_page(spec, scope, captured)
         return dataclasses.replace(served, scope=scope, captured=captured)
 
@@ -995,12 +996,12 @@ def admitted(
 
 
 def _admit_impersonation(spec: ServiceSpec | SelectorSpec, served: Served) -> None:
-    """Ask policy and opt-out before the scope page; the grant answers the spec's own checks."""
+    """Ask policy and opt-out ahead of the scope; the grant answers the spec's own checks."""
     whom = served.principal
     if isinstance(whom, Impersonating):
         try:
             authorize(spec, whom, grant=Grant(spec, whom))
-        except (NotPermitted, PrincipalUnavailable) as refused:
+        except NotPermitted as refused:
             raise denial(refused) from refused
 
 
@@ -1210,9 +1211,12 @@ def _denied(
     denied = set()
     ran = chosen or next(iter(actions or ()), None)
     for name, each in (actions or {}).items():
-        if name == ran or each.context_arguments is not None:
+        if name == ran:
             continue
         try:
+            if each.context_arguments is not None:
+                _admit_impersonation(each, served)
+                continue
             principal, grant, seeds = admitted(each, request, url_kwargs, served)
             _admitted_to(
                 each,

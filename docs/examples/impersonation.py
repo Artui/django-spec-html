@@ -6,7 +6,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import redirect
 from django.urls import path
 from django.views.decorators.http import require_POST
 from django_service_specs import (
@@ -35,8 +35,8 @@ SESSION_KEY = "impersonated_user"
 
 @require_POST
 def start(request: HttpRequest, pk: int) -> HttpResponse:
-    subject = get_object_or_404(get_user_model(), pk=pk)
-    if not may_impersonate(request.user, subject):
+    subject = get_user_model().objects.filter(pk=pk).first()
+    if subject is None or not may_impersonate(request.user, subject):
         raise PermissionDenied
     request.session[SESSION_KEY] = subject.pk
     return redirect("notes")

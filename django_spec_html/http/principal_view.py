@@ -3,13 +3,13 @@ from __future__ import annotations
 from typing import Any, Final
 
 from asgiref.sync import sync_to_async
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.http import HttpRequest
 from django.utils.functional import SimpleLazyObject
 from django.views import View
 from django_service_specs import UNSET, NotPermitted, PrincipalUnavailable
 
-from django_spec_html.http.seat_subject import seat_subject
+from django_spec_html.http.request_principal import request_principal
 
 _READERS: Final = ("user", "auser")
 """The names a request's user is read by, from sync code and from async code."""
@@ -19,6 +19,7 @@ class PrincipalView(View):
     """A view whose ``get_principal`` says whom a request runs as, asked once, on first need."""
 
     _handed: Any = UNSET
+    _asking = False
 
     def get_principal(self, request: HttpRequest) -> Any:
         """Whom this request runs as: a user, an ``ActingFor`` or an ``Impersonating``."""
@@ -43,12 +44,14 @@ class PrincipalView(View):
         vars(request).update(self._waiting)
 
     def handed_principal(self, request: HttpRequest) -> Any:
-        """The hook's answer, its subject seated, or ``UNSET`` where the hook is the default."""
+        """What ``get_principal`` answered this request, or ``UNSET`` where it is the default."""
         if self._handed is UNSET and self._answers():
             self._give_back(request)
-            principal = self.get_principal(request)
-            seat_subject(request, principal)
-            self._handed = principal
+            self._asking = True
+            try:
+                self._handed = request_principal(request, self.get_principal(request))
+            finally:
+                self._asking = False
         return self._handed
 
     def _answers(self) -> bool:
@@ -60,10 +63,16 @@ class PrincipalView(View):
         for name, waiting in self._waiting.items():
             if vars(request).get(name) is waiting:
                 del vars(request)[name]
-                vars(request).update({k: v for k, v in self._given.items() if k == name})
+                if name in self._given:
+                    vars(request)[name] = self._given[name]
 
     def _seated(self, request: HttpRequest) -> Any:
         """The user once the hook has answered; its refusal is Django's, for code ahead of ours."""
+        if self._asking:
+            raise ImproperlyConfigured(
+                f"{type(self).__name__}.get_principal() reads a user kept from request.user before "
+                "it was asked, which waits for its own answer. Read request.user inside the hook."
+            )
         try:
             self.handed_principal(request)
         except (NotPermitted, PrincipalUnavailable) as refused:

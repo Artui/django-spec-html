@@ -38,12 +38,14 @@ def request_principal(request: HttpRequest, principal: Any = UNSET) -> Any:
     rule refuses it, for any link of a chain and for either person of an
     impersonation. An admitted ``Impersonating`` seats its subject as
     ``request.user``, for ``request.auser()`` too, so code that reads the
-    request sees the person the call runs as. Any other principal leaves
+    request sees the person the call runs as; the project's policy is asked
+    first, so a refused one leaves the request as it was. Any other principal leaves
     ``request.user`` as the transport set it. Reading one again seats the
     same person.
 
     Raises:
         PrincipalUnavailable: an authenticated user whose ``is_active`` is false.
+        NotPermitted: ``SERVICE_SPECS_IMPERSONATION_POLICY`` refuses an ``Impersonating``.
         ImproperlyConfigured: ``principal`` is ``None``, which names nobody.
     """
     handed = principal is not UNSET

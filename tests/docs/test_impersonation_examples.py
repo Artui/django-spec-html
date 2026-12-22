@@ -57,6 +57,12 @@ def test_the_policy_refuses_a_customer_and_a_colleague(agent: Client, ada: Any) 
     assert customer.post(f"/impersonate/{colleague.pk}/").status_code == 403
 
 
+def test_start_tells_nobody_which_ids_exist(ada: Any) -> None:
+    answers = [Client().post(f"/impersonate/{pk}/") for pk in (ada.pk, ada.pk + 1)]
+    assert [answer.status_code for answer in answers] == [403, 403]
+    assert answers[0].content == answers[1].content
+
+
 def test_the_policy_is_asked_again_on_the_next_request(agent: Client, ada: Any) -> None:
     agent.post(f"/impersonate/{ada.pk}/")
     get_user_model().objects.filter(username="staff").update(is_staff=False)

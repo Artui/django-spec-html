@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`get_principal(request)` on the four pages, `SpecView` and `AsyncSpecView`** answers whom a
   request runs as, `request.user` unless a subclass or `as_view(get_principal=...)` says
   otherwise. It may answer a user, the kernel's `ActingFor`, or its `Impersonating`, a support
-  agent logged in as a customer. An impersonation's subject is `request.user`, and what
-  `request.auser()` answers, before any other code of the view reads either; the other two leave
-  `request.user` alone. It is asked once per request, may refuse with `NotPermitted` or
+  agent logged in as a customer. Once the project's policy allows it, an impersonation's subject is
+  `request.user`, and what `request.auser()` answers, from the end of the view's `setup()`; the
+  other two leave `request.user` alone. `handed_principal(request)` is the answer, for a second
+  call of the view's own. It is asked once per request, may refuse with `NotPermitted` or
   `PrincipalUnavailable` (403), and a deactivated account it names is refused. A view that does
   not override it is unchanged. The kernel refuses every impersonation until
   `SERVICE_SPECS_IMPERSONATION_POLICY` names a policy.
@@ -23,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`principal=` on `dispatch_request`, `adispatch_request` and `request_principal`**, for a view
   of a project's own.
 - **A page whose spec sets `allow_impersonation=False` refuses an impersonation before it shows
-  its form**, on GET and on POST.
+  its form or asks for its scope**, on GET and on POST, and an `actions` page disables the button
+  of an action that refuses one.
 
 ### Changed
 - **Floors `django-service-specs>=0.50.0`** (was 0.49.0), and the lock pins 0.50.0. Its reserved

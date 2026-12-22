@@ -421,6 +421,18 @@ def staff_may(actor: Any, subject: Any) -> bool:
     return actor.is_staff
 
 
+POLICY_ASKED: list[Any] = []
+
+
+def counted(actor: Any, subject: Any) -> bool:
+    POLICY_ASKED.append(subject)
+    return True
+
+
+def nobody_may(actor: Any, subject: Any) -> bool:
+    return False
+
+
 class HeaderNames:
     """A view mixin answering an impersonation, as ``X-As`` names the subject; counts its calls."""
 

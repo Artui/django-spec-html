@@ -29,6 +29,7 @@ This package defines none. The argument reader reads one of the kernel's:
         - get_redirect_url
         - get_success_message
         - get_principal
+        - handed_principal
         - get_pool_seeds
         - get_server_arguments
         - wants_fragment
@@ -48,6 +49,7 @@ This package defines none. The argument reader reads one of the kernel's:
         - get_success_url
         - get_redirect_url
         - get_principal
+        - handed_principal
         - get_pool_seeds
         - get_server_arguments
         - wants_fragment
@@ -67,6 +69,7 @@ This package defines none. The argument reader reads one of the kernel's:
         - get_success_url
         - get_redirect_url
         - get_principal
+        - handed_principal
         - get_pool_seeds
         - get_server_arguments
         - wants_fragment
@@ -83,6 +86,7 @@ This package defines none. The argument reader reads one of the kernel's:
         - get
         - get_context_data
         - get_principal
+        - handed_principal
         - get_pool_seeds
         - get_server_arguments
         - wants_fragment
@@ -115,11 +119,13 @@ package, so a template reads which package it loads.
     options:
       inherited_members:
         - get_principal
+        - handed_principal
         - served_spec
 ::: django_spec_html.http.async_spec_view.AsyncSpecView
     options:
       inherited_members:
         - get_principal
+        - handed_principal
         - served_spec
 ::: django_spec_html.http.dispatch_request.dispatch_request
 ::: django_spec_html.http.adispatch_request.adispatch_request

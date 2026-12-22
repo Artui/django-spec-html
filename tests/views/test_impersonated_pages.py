@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from asgiref.sync import sync_to_async
 from django import forms
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied
@@ -10,8 +11,10 @@ from django.http import HttpResponse
 from django.test import AsyncClient, Client
 from django.urls import path
 from django_service_specs import (
+    ActingFor,
     FieldMarking,
     FormValidator,
+    NotPermitted,
     Output,
     OutputField,
     PresentationContext,
@@ -29,7 +32,7 @@ from django_spec_html.views.spec_selector_view import SpecSelectorView
 from tests.dispatch.utils import PK, OwnerOnly, Titles, make_user, note_by_pk, notes_of
 from tests.dispatch_app.models import Note
 from tests.http.utils import FACTORY, POLICY, HeaderNames, signed_in
-from tests.views.test_context_arguments import SHELF
+from tests.views.test_context_arguments import CONFIRM, FORM, SHELF
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -78,6 +81,11 @@ class FormSetPage(HeaderNames, SpecFormSetView):
 
 
 class ConfirmPage(HeaderNames, SpecConfirmView):
+    success_url = "/done/"
+    route_kwargs = ("pk",)
+
+
+class EditPage(HeaderNames, SpecFormView):
     success_url = "/done/"
     route_kwargs = ("pk",)
 
@@ -136,7 +144,7 @@ class TestServedAsTheSubject:
 
     async def test_async(self, staff: Any, note: Note) -> None:
         client = AsyncClient()
-        await client.aforce_login(staff)
+        await sync_to_async(client.force_login)(staff)
         listed = await client.get("/notes/", headers=AS_ADA)
         assert [row.title for row in listed.context["rows"]] == ["Ada's"]
         assert (await client.get("/add/", headers=AS_ADA)).context["form"].by == "ada"
@@ -186,13 +194,53 @@ class TestAnImpersonationRefused:
         with pytest.raises(PermissionDenied):
             closed(as_ada(staff), pk=note.pk)
 
+    @pytest.mark.parametrize("policy", [POLICY, None])
+    @pytest.mark.parametrize(("page", "spec"), [(ConfirmPage, CONFIRM), (EditPage, FORM)])
+    def test_a_scoped_post_is_refused_ahead_of_a_bad_route(
+        self, staff: Any, note: Note, settings: Any, page: Any, spec: Any, policy: str | None
+    ) -> None:
+        settings.SERVICE_SPECS_IMPERSONATION_POLICY = policy
+        view = page.as_view(spec=spec.derive(allow_impersonation=False), route_refusal_404=False)
+        with pytest.raises(PermissionDenied):
+            view(as_ada(staff, "post", {"shelf": note.pk, "title": "x"}), pk="abc")
+
+    def test_the_scope_page_shows_where_the_specs_check_reads_its_scope(
+        self, staff: Any, note: Note
+    ) -> None:
+        shown = EditPage.as_view(spec=FORM)(as_ada(staff), pk=note.pk).context_data
+        assert (shown["scope_only"], shown["impersonator"]) == (True, staff)
+
+    @pytest.mark.parametrize("chain", [False, True])
+    def test_a_deactivated_answer_is_refused_ahead_of_the_scope_page(
+        self, staff: Any, note: Note, chain: bool
+    ) -> None:
+        gone = get_user_model().objects.create_user(username="gone", is_active=False)
+        whom = ActingFor((staff, gone)) if chain else gone
+        view = SpecConfirmView.as_view(
+            spec=CONFIRM, success_url="/", route_kwargs=("pk",), get_principal=lambda request: whom
+        )
+        with pytest.raises(PermissionDenied):
+            view(signed_in(FACTORY.get("/"), staff), pk=note.pk)
+
+    def test_an_actions_page_disables_each_action_that_refuses_it(
+        self, staff: Any, note: Note
+    ) -> None:
+        closed = ARCHIVE.derive(allow_impersonation=False)
+        actions = {"a": ARCHIVE, "b": closed, "c": closed.derive(context_arguments=SHELF)}
+        view = ConfirmPage.as_view(actions=actions)
+        shown = view(as_ada(staff), pk=note.pk).context_data
+        assert shown["refused_actions"] == {"b", "c"}
+        own = view(signed_in(FACTORY.get("/"), note.owner), pk=note.pk).context_data
+        assert "refused_actions" not in own
+
     def test_the_policy_refuses_a_page(self, note: Note) -> None:
         with pytest.raises(PermissionDenied):
             FormPage.as_view(spec=ADD)(as_ada(make_user("eve")))
 
-    def test_a_hook_that_refuses_is_the_hosts_403(self, staff: Any) -> None:
+    @pytest.mark.parametrize("refusal", [PrincipalUnavailable, NotPermitted])
+    def test_a_hook_that_refuses_is_the_hosts_403(self, staff: Any, refusal: Any) -> None:
         def nobody(request: Any) -> Any:
-            raise PrincipalUnavailable
+            raise refusal
 
         view = SpecFormView.as_view(spec=ADD, success_url="/", get_principal=nobody)
         with pytest.raises(PermissionDenied):

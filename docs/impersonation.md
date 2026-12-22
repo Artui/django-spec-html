@@ -25,8 +25,10 @@ Name it in the settings, as a dotted path:
 SERVICE_SPECS_IMPERSONATION_POLICY = "yourapp.impersonation.may_impersonate"
 ```
 
-The kernel asks it on every call. **With no policy set, every impersonation is
-refused**, so a hook alone opens nothing.
+It is asked on every request, before the customer becomes `request.user`, and
+by the kernel again on every call. **With no policy set, every impersonation is
+refused**, so a hook alone opens nothing. A refused agent stays `request.user`,
+on the project's 403 page too.
 
 ## Starting and stopping
 
@@ -39,8 +41,9 @@ docs/examples/impersonation.py:session
 Both are POST, behind Django's CSRF check, and neither serves a spec, so their
 `request.user` is the agent. The session keeps the agent's own login: only the
 customer's key is written, logging out clears it, and stopping removes it.
-`start` asks the policy so that a refusal is told at once. The answer is not
-remembered, and the calls that follow ask again.
+`start` asks the policy so that a refusal is told at once, and answers a
+customer who does not exist as one who may not be impersonated, so the URL
+tells nobody which ids are taken. The answer is not remembered, and the calls that follow ask again.
 
 ## The hook
 
@@ -55,8 +58,8 @@ It answers whom the request runs as, `request.user` unless overridden, and may
 be passed to `as_view(get_principal=...)` as a function of the request:
 
 - **An `Impersonating`** runs the call as its subject. The subject is
-  `request.user`, and what `await request.auser()` answers, before any other
-  code of the view reads either: a mixin such as `UserPassesTestMixin`,
+  `request.user`, and what `await request.auser()` answers, from the end of
+  the view's `setup()`: a mixin such as `UserPassesTestMixin`,
   `served_spec()`, the seeds, the form and the service all see the customer.
 - **An `ActingFor`** is an agent acting for a person. The call runs as it, and
   `request.user` stays whom the transport authenticated.
@@ -64,10 +67,15 @@ be passed to `as_view(get_principal=...)` as a function of the request:
 - **`None`** names nobody and is refused with `ImproperlyConfigured`. An
   anonymous visitor is `request.user`, which is what to answer.
 
-Inside the hook `request.user` is still the person who signed in. The hook is
+Inside the hook `request.user` is still the person who signed in. Read it
+there: a user a `setup()` override kept from `request.user` waits for the
+hook's own answer, and is refused with `ImproperlyConfigured`. The hook is
 asked once per request, when the principal is first needed, so a 405 or an
 OPTIONS never asks it. It is a sync method on `AsyncSpecView` too, run off the
-event loop, and `as_view()` refuses an `async def` one.
+event loop, and `as_view()` refuses an `async def` one. Code of your own ahead
+of that view reads `await request.auser()`: a sync mixin reading
+`request.user` there runs the hook on the event loop, where Django refuses its
+queries.
 
 **It may refuse.** `PrincipalUnavailable` and the kernel's `NotPermitted` are a
 403: the JSON views answer the body of any other
@@ -125,6 +133,12 @@ docs/examples/impersonation.py:urls
 
 ## What else reads the request
 
+- **A second call of your own names the principal again.** `request.user` is
+  the customer alone, so handing it to the kernel's `dispatch`, or calling
+  `dispatch_request` without `principal=`, runs as the customer with the
+  opt-out unasked and no `impersonator`. Hand on what the view was answered:
+  `request_principal(request, self.handed_principal(request))`, which is
+  `request.user` where the view has no hook.
 - **`request.user` stays the subject for the rest of the request**, so a
   middleware that reads it after the response, an access log for one, sees the
   customer. One that must record the agent reads `request.user` before it
