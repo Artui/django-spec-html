@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import sys
-
 from django_spec_html.types.outcome import Outcome
 
 
@@ -23,7 +21,7 @@ def test_an_outcome_compares_equal_to_its_value() -> None:
 
 
 def test_its_spelling_is_not_its_value() -> None:
-    # str() spells the member on every Python, an f-string spells the value before 3.11.
+    # A StrEnum would spell the value here, so moving to one changes what a host's log says.
     assert str(Outcome.OK) == "Outcome.OK"
-    assert f"{Outcome.OK}" == ("ok" if sys.version_info < (3, 11) else "Outcome.OK")
+    assert f"{Outcome.OK}" == "Outcome.OK"
     assert Outcome.OK.value == "ok"

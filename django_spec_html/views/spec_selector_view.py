@@ -275,7 +275,7 @@ class SpecSelectorView(SpecRequestBase):
     specs: Sequence[SelectorSpec | SpecSource] | None = None
     template_name = "django_spec_html/spec_selector.html"
     fragment_name = SPEC_RESULTS
-    http_method_names = ["get", "head"]
+    http_method_names = ["get", "head"]  # noqa: RUF012 - django-stubs has no ClassVar here
     page_kwarg: str = "page"
     paginate_by: int | None = None
     max_page_size: int | None = None
