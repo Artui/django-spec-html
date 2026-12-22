@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-22
+
 ### Changed
 - **Floors `django-service-specs>=0.49.0`** (was 0.48.0), and the lock pins 0.49.0. An
   `ActingFor` principal, which that release adds, is not adopted here: the views and pages
@@ -15,8 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.49.0 rule that a reserved name is never a caller's. `dispatch_request` and the JSON views,
   and `SpecFormView` on GET and POST, raise `ImproperlyConfigured` when a request reaches such
   a spec, where the field used to be read from the caller into `data`. To migrate, rename the
-  field, and the key callers send or a typed `input_data` provider fills. A field of a `many` spec's row, so of a formset's form, may
-  still have either name.
+  field, and the key callers send or a typed `input_data` provider fills. A field of a
+  `many` spec's row, so of a formset's form, may still have either name.
 
 ### Fixed
 - **A refused POST on the formset page asks `build` and the class-level check once whatever the
@@ -1174,7 +1176,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/Artui/django-spec-html/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Artui/django-spec-html/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/Artui/django-spec-html/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/Artui/django-spec-html/compare/v0.17.0...v0.18.0
