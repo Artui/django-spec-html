@@ -838,6 +838,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../translations/" class="md-nav__link">
         
   
@@ -2238,6 +2265,10 @@ do, with the same attributes and hooks, checked by the same code:</p>
   (<code>"direction: Select a valid choice. ..."</code>), or under a confirmation's
   <code>refusal_redirect</code> that message and a redirect; and the selector page
   answers 400 with it in <code>errors</code>.</li>
+<li><strong><code>get_principal(request)</code></strong>, <code>request.user</code> unless overridden, answers whom
+  the page is served to and the post runs as. A support agent logged in as a
+  customer is an <code>Impersonating</code>, and the template then has <code>impersonator</code>,
+  the agent: see <a href="../impersonation/">impersonation</a>.</li>
 <li><strong><code>get_pool_seeds(request)</code></strong>, <code>pool_seeds</code> unless overridden, answers the
   seeds this request's call is resolved with. It is asked once per request,
   and every step that resolves a spec callable is handed what it answered:

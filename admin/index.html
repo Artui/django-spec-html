@@ -577,6 +577,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../translations/" class="md-nav__link">
         
   
@@ -951,6 +978,13 @@ an admin whose <code>get_queryset()</code> shows each staff member their own row
 every other row from its spec actions too, whatever the spec's checks or
 selector would admit, and neither the URL nor the query string reaches past
 it.</p>
+<p><strong>An action runs as the staff member who signed in.</strong> <code>page_kwargs</code> naming
+<code>get_principal</code>, the hook that serves a page
+<a href="../impersonation/">as another person</a>, is refused when the admin is
+registered: the site's gate, the model permissions and <code>get_queryset()</code> all
+answer for the signed-in user, so a spec run as someone else would act for one
+person on the rows another may see. To act as a customer, serve the spec on a
+page of its own.</p>
 <h2 id="who-is-offered-an-action">Who is offered an action<a class="headerlink" href="#who-is-offered-an-action" title="Permanent link">&para;</a></h2>
 <p><strong>Only a principal the spec and the admin both admit.</strong> The object-tools link
 and the dropdown entry are shown where the kernel's <code>authorize</code>, the spec's

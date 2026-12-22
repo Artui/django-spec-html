@@ -671,6 +671,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../translations/" class="md-nav__link">
         
   
@@ -1512,7 +1539,8 @@ as it checks <code>spec</code> - its kind, its route, paging, table and rows' di
 and a <code>served_spec()</code> answering any other read is refused when the request is
 served.</p>
 <h2 id="server-arguments-seeds-and-route-values">Server arguments, seeds and route values<a class="headerlink" href="#server-arguments-seeds-and-route-values" title="Permanent link">&para;</a></h2>
-<p>As on every page: a route's captured values are arguments, <code>pool_seeds</code> and
+<p>As on every page: <code>get_principal</code> answers <a href="../impersonation/">whom the page is served
+to</a>, a route's captured values are arguments, <code>pool_seeds</code> and
 <code>get_pool_seeds</code> add to the call's seeds, and <code>server_arguments</code> fills a
 parameter from the server's side, outranking a value the query string sends
 (<a href="../pages/">the request</a>). The seeds the spec's checks name are resolved once

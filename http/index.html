@@ -16,7 +16,7 @@
         <link rel="prev" href="../admin/">
       
       
-        <link rel="next" href="../translations/">
+        <link rel="next" href="../impersonation/">
       
       
         
@@ -644,6 +644,33 @@
   
   
     <li class="md-nav__item">
+      <a href="../impersonation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Impersonation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../translations/" class="md-nav__link">
         
   
@@ -1033,10 +1060,11 @@ a Validator's <code>parameters</code> may query to declare what it takes.</p>
 <p><a class="autorefs autorefs-internal" title="SpecView" href="../reference/#django_spec_html.http.spec_view.SpecView"><code>SpecView</code></a> is one spec as a
 view, and every attribute can be passed to <code>as_view()</code> or set on a subclass:
 <code>spec</code>, <code>specs</code>, <code>success_status</code>, <code>unknown_arguments</code>, <code>pool_seeds</code>, <code>methods</code>,
-<code>route_kwargs</code> and <code>server_arguments</code>. Two methods a subclass may override,
-<code>get_pool_seeds(request)</code> and <code>get_server_arguments(request)</code>, are
-<a href="#what-the-request-carries">what the request carries</a> to the call, and a
-third, <code>served_spec()</code>, chooses among <code>specs</code>.</p>
+<code>route_kwargs</code> and <code>server_arguments</code>. Of the methods a subclass may override,
+<code>get_principal(request)</code> answers <a href="#the-principal">whom the call runs as</a>,
+<code>get_pool_seeds(request)</code> and <code>get_server_arguments(request)</code> are
+<a href="#what-the-request-carries">what the request carries</a> to the call, and
+<code>served_spec()</code> chooses among <code>specs</code>.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">urlpatterns</span> <span class="o">=</span> <span class="p">[</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    <span class="c1"># A read answers GET and HEAD, and its query string is its arguments:</span>
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    <span class="c1"># /notes/?search=draft&amp;ordering=-title</span>
@@ -1277,6 +1305,14 @@ before it reads anything else. It raises <code>PrincipalUnavailable</code> for a
 deactivated account and returns <code>request.user</code> otherwise. Reading
 <code>request.user</code> is a session query, so an async view calls it off the event
 loop, as <code>adispatch_request</code> does.</p>
+<p><strong>A host may name another principal</strong>: an <code>Impersonating</code>, a support agent
+logged in as a customer, or an <code>ActingFor</code>, an agent acting for a person. The
+views and <a href="../pages/">the pages</a> ask <code>get_principal(request)</code>, which answers
+<code>request.user</code> unless overridden, and <code>dispatch_request</code>,
+<code>adispatch_request</code> and <code>request_principal</code> take it as <code>principal=</code>. The rule
+on deactivated accounts holds for every person it names. An impersonation's
+subject becomes <code>request.user</code>; <a href="../impersonation/">impersonation</a> has the
+whole of it.</p>
 <h2 id="what-the-request-carries">What the request carries<a class="headerlink" href="#what-the-request-carries" title="Permanent link">&para;</a></h2>
 <p>Two hooks on both JSON views, and on <a href="../pages/">the page</a>, read the request
 before dispatch, each defaulting to the attribute of its name. Django builds one view instance per request, so
