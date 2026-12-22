@@ -2264,7 +2264,7 @@ do, with the same attributes and hooks, checked by the same code:</p>
   server's value. Anything else a template shows - the row's own fields, say -
   is what it is.</li>
 </ul>
-<p><strong>The seeds the spec's checks name are resolved once per request</strong> (a refused formset POST with a minimum of rows can resolve them twice), after the
+<p><strong>The seeds the spec's checks name are resolved once per request</strong>, after the
 route is read and before the class-level check, by the kernel's
 <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.dispatch.resolve_seeds.resolve_seeds"><code>resolve_seeds</code></a>:
 every registered seed a check names at any of its three questions, as
@@ -2392,7 +2392,7 @@ so does <code>SpecActionsMixin</code>. The formset page takes one scope for the 
 carry every required scope argument renders the scope's own fields, a form that submits by GET,
 with <code>scope_only</code> in the context, and runs no check and no <code>build</code>. Once the request carries the
 scope, the posted form on a post, the query string on a GET, the page runs the whole call:
-<code>build</code> once (a refused formset POST with a minimum of rows can ask twice), the class-level check, the row's lookup and its checks, then the call. The form
+<code>build</code> once, the class-level check, the row's lookup and its checks, then the call. The form
 page lists the scope's fields ahead of the spec's own; the confirmation and formset pages repost the
 scope they were given as hidden fields, under <code>scope_inputs</code>.</p>
 <p>The scope's fields are read by the form that renders them, so a boolean is a checkbox and an

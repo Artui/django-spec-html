@@ -1353,6 +1353,10 @@ value per request while the name stays the declared one.</p>
 </span><span id="__span-6-17"><a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a>        <span class="c1"># Passing itself hands this view to a callable naming ``view``.</span>
 </span><span id="__span-6-18"><a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a>        <span class="k">return</span> <span class="n">dispatch_request</span><span class="p">(</span><span class="n">my_notes_spec</span><span class="p">,</span> <span class="n">request</span><span class="p">,</span> <span class="n">view</span><span class="o">=</span><span class="bp">self</span><span class="p">)</span>
 </span></code></pre></div>
+<p>Neither name is the caller's: a Validator whose top-level field is named
+  <code>request</code> or <code>view</code> is refused as <code>ImproperlyConfigured</code> when a request
+  reaches it, on the pages too, so rename the field. A field of a <code>many</code>
+  spec's row may have either name.</p>
 <ul>
 <li><strong><code>get_server_arguments(request)</code></strong> answers the kernel's
   <a class="autorefs autorefs-external" href="https://artui.github.io/django-service-specs/reference/#django_service_specs.types.server_arguments.ServerArguments"><code>ServerArguments</code></a>:
