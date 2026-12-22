@@ -25,7 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   page now checks the scope with the kernel's `check_call(..., rows_pending=True)` on the spec
   itself, and hands `dispatch` the grant and the seeds it answers.
 - **A formset POST whose scope names no row answers 404 whatever the spec's
-  `many_min_length`.** With a minimum of 1 or more it answered 500, a `TypeError`.
+  `many_min_length`.** With a minimum of 1 or more, and at least that many rows posted, it answered
+  500, a `TypeError`.
 
 ## [0.20.0] — 2026-12-18
 
