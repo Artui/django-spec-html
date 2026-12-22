@@ -12,9 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request runs as, `request.user` unless a subclass or `as_view(get_principal=...)` says
   otherwise. It may answer a user, the kernel's `ActingFor`, or its `Impersonating`, a support
   agent logged in as a customer. Once the project's policy allows it, an impersonation's subject is
-  `request.user`, and what `request.auser()` answers, from the end of the view's `setup()`; the
-  other two leave `request.user` alone. `handed_principal(request)` is the answer, for a second
-  call of the view's own. It is asked once per request, may refuse with `NotPermitted` or
+  `request.user`, and from Django 5.0 what `request.auser()` answers, from the end of the view's
+  `setup()`; the other two leave `request.user` alone. `handed_principal(request)` is the answer,
+  for a second call of the view's own. It is asked once per request, may refuse with `NotPermitted` or
   `PrincipalUnavailable` (403), and a deactivated account it names is refused. A view that does
   not override it is unchanged. The kernel refuses every impersonation until
   `SERVICE_SPECS_IMPERSONATION_POLICY` names a policy.

@@ -44,7 +44,7 @@ class PrincipalView(View):
         vars(request).update(self._waiting)
 
     def handed_principal(self, request: HttpRequest) -> Any:
-        """What ``get_principal`` answered this request, or ``UNSET`` where it is the default."""
+        """What ``get_principal`` answered, ``UNSET`` by default; raises a refusal."""
         if self._handed is UNSET and self._answers():
             self._give_back(request)
             self._asking = True

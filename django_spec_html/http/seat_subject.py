@@ -28,8 +28,7 @@ def seat_subject(request: Any, principal: Any) -> None:
     if not isinstance(principal, Impersonating):
         return
     subject = principal.subject
-    if vars(request).get("user") is not subject:
-        authorize(_ANY_CALL, principal)
+    authorize(_ANY_CALL, principal)
 
     async def auser() -> Any:
         return subject

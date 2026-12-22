@@ -27,8 +27,8 @@ SERVICE_SPECS_IMPERSONATION_POLICY = "yourapp.impersonation.may_impersonate"
 
 It is asked on every request, before the customer becomes `request.user`, and
 by the kernel again on every call. **With no policy set, every impersonation is
-refused**, so a hook alone opens nothing. A refused agent stays `request.user`,
-on the project's 403 page too.
+refused**, so a hook alone opens nothing. An agent the policy refuses stays
+`request.user`, on the project's 403 page too.
 
 ## Starting and stopping
 
@@ -43,7 +43,7 @@ Both are POST, behind Django's CSRF check, and neither serves a spec, so their
 customer's key is written, logging out clears it, and stopping removes it.
 `start` asks the policy so that a refusal is told at once, and answers a
 customer who does not exist as one who may not be impersonated, so the URL
-tells nobody which ids are taken. The answer is not remembered, and the calls that follow ask again.
+tells no one else which ids are taken. The answer is not remembered, and the calls that follow ask again.
 
 ## The hook
 
@@ -58,8 +58,8 @@ It answers whom the request runs as, `request.user` unless overridden, and may
 be passed to `as_view(get_principal=...)` as a function of the request:
 
 - **An `Impersonating`** runs the call as its subject. The subject is
-  `request.user`, and what `await request.auser()` answers, from the end of
-  the view's `setup()`: a mixin such as `UserPassesTestMixin`,
+  `request.user`, and from Django 5.0 what `await request.auser()` answers,
+  from the end of the view's `setup()`: a mixin such as `UserPassesTestMixin`,
   `served_spec()`, the seeds, the form and the service all see the customer.
 - **An `ActingFor`** is an agent acting for a person. The call runs as it, and
   `request.user` stays whom the transport authenticated.
@@ -73,9 +73,10 @@ hook's own answer, and is refused with `ImproperlyConfigured`. The hook is
 asked once per request, when the principal is first needed, so a 405 or an
 OPTIONS never asks it. It is a sync method on `AsyncSpecView` too, run off the
 event loop, and `as_view()` refuses an `async def` one. Code of your own ahead
-of that view reads `await request.auser()`: a sync mixin reading
-`request.user` there runs the hook on the event loop, where Django refuses its
-queries.
+of that view reads the user off the loop too,
+`await sync_to_async(lambda: request.user.is_staff)()`, or from Django 5.0
+`(await request.auser()).is_staff`. A sync mixin reading `request.user` there
+runs the hook on the event loop, where Django refuses its queries.
 
 **It may refuse.** `PrincipalUnavailable` and the kernel's `NotPermitted` are a
 403: the JSON views answer the body of any other

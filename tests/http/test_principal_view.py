@@ -141,6 +141,16 @@ class TestSpecView:
         with pytest.raises(ImproperlyConfigured, match=r"Kept.get_principal\(\) reads a user kept"):
             Kept.as_view(spec=notes_spec())(lazily(FACTORY.get("/"), staff))
 
+    def test_a_user_kept_before_the_hook_was_asked_is_the_subject_after_it(
+        self, staff: Any, ada: Any
+    ) -> None:
+        view = Named(spec=notes_spec())
+        request = lazily(FACTORY.get("/", headers={"X-As": "ada"}), staff)
+        view.setup(request)
+        kept = request.user
+        view.handed_principal(request)
+        assert kept == ada
+
     def test_a_view_with_no_hook_hands_nothing(self, staff: Any) -> None:
         view = SpecView(spec=notes_spec())
         request = lazily(FACTORY.get("/"), staff)
@@ -323,7 +333,14 @@ class TestTheFunctions:
         assert request_principal(request, principal) is principal
         assert request_principal(request, principal) is principal
         assert request.user is ada
-        assert [ada] == POLICY_ASKED
+        assert len(POLICY_ASKED) == 2
+
+    def test_a_subject_who_is_already_the_requests_user_is_asked_about(
+        self, staff: Any, ada: Any, settings: Any
+    ) -> None:
+        settings.SERVICE_SPECS_IMPERSONATION_POLICY = None
+        with pytest.raises(NotPermitted):
+            request_principal(signed_in(FACTORY.get("/"), ada), Impersonating(staff, ada))
 
     async def test_a_deactivated_principal_handed_is_refused_and_not_seated(
         self, staff: Any, ada: Any
