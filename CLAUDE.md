@@ -10,7 +10,8 @@ package maps them onto a request and a response, and restates none of them.
 
 ## Commands
 
-- Everything CI checks on one Python and Django:
+- What CI checks, except the version matrix, the lowest declared versions and the scan of the
+  history for secrets:
   `make lint format-check test docs-build messages-check && uv run pre-commit run --all-files`
 - One test file: `uv run pytest tests/views/test_spec_form_view.py --no-cov`. Without
   `--no-cov` it fails the 100% coverage gate, which counts the whole package.
@@ -42,8 +43,9 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
   refusal; Django's is `"__all__"`, the key on a bound form, imported in
   `add_argument_errors` as `FORM_NON_FIELD_ERRORS`. A replace by name swaps them.
 - **`REFUSAL_STATUSES` in `http/utils.py` has a row for every refusal**, even one whose
-  status is its base class's, so that the kernel's `unanswered_refusals` can report a missing
-  one. The page and the JSON views both read their status from it.
+  status is its base class's. `unanswered_refusals` does not notice a missing one, because the
+  base's row answers for it; `test_every_refusal_has_a_row_of_its_own` does. The page and the
+  JSON views both read their status from it.
 - **`UnsupportedMediaType` is this package's own refusal**, because the kernel knows no
   transport. Nothing in the kernel lists it.
 - **`gettext_noop` is not Django's**, which needs configured settings when the module is
@@ -52,8 +54,8 @@ Style, layering, comment length and the like are checks, in `pyproject.toml` and
   `SpecSource`. Do not widen it in passing.
 - **`SERVICE_SPECS_MAX_ARRAY_LENGTH` is the kernel's setting**, so it is not renamed here.
 - **The test settings do not install the kernel as an app**, to show that nothing needs it.
-  They leave out the messages app too, which only the tests of a success message add, so that
-  the pages are also tested without it.
+  They leave out the messages app too, which only the admin tests and the tests of a success
+  message add, so that the pages are also tested without it.
 - **The test project reuses the kernel's names** (`tests.adapter_app`, `tests.dispatch_app`),
   so that its tests can be read beside the kernel's.
 
