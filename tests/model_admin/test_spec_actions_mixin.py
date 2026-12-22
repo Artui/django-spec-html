@@ -1050,6 +1050,7 @@ class TestTheDeclaration:
         "key",
         [
             "fragment_template_name",
+            "get_principal",
             "get_server_arguments",
             "route_kwargs",
             "served_spec",

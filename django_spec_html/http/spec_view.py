@@ -3,8 +3,10 @@ from __future__ import annotations
 from typing import Any
 
 from django.http import HttpRequest, HttpResponseBase
+from django_service_specs import DispatchError
 
 from django_spec_html.http.dispatch_request import dispatch_request
+from django_spec_html.http.error_response import error_response
 from django_spec_html.http.utils import SpecViewBase
 
 
@@ -32,10 +34,11 @@ class SpecView(SpecViewBase):
     renames or drops the kwargs a spec does not declare, as an ``include()``
     prefix such as ``<org>/`` needs.
 
-    **The request reaches the call through two hooks**, each defaulting to the
-    attribute of its name: ``get_pool_seeds(request)`` for the seeds, so a
-    tenant or a locale middleware resolved reaches a permission check, a
-    selector or a Validator; and ``get_server_arguments(request)`` for the
+    **The request reaches the call through hooks.** ``get_principal(request)``
+    answers whom the call runs as, ``request.user`` by default. Two more
+    default to the attribute of their name: ``get_pool_seeds(request)`` for
+    the seeds, so a tenant or a locale middleware resolved reaches a
+    permission check, a selector or a Validator; and ``get_server_arguments(request)`` for the
     values the server answers for, which outrank whatever the client sent and
     whose names are the declared ``server_arguments``' own. The view passes
     itself to ``dispatch_request`` as ``view=``, so a spec callable naming
@@ -79,7 +82,10 @@ class SpecView(SpecViewBase):
 
     def answer(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         """Dispatch the spec for ``request``, the route's kwargs as ``url_kwargs``."""
-        spec, server, pool_seeds = self.served_hooks(request)
+        served = self.served_hooks(request)
+        if isinstance(served, DispatchError):
+            return error_response(served)
+        principal, spec, server, pool_seeds = served
         return dispatch_request(
             spec,
             request,
@@ -90,6 +96,7 @@ class SpecView(SpecViewBase):
             pool_seeds=pool_seeds,
             unknown_arguments=self.unknown_arguments,
             view=self,
+            principal=principal,
         )
 
     # Every method a spec may be served on is the same call; which of them

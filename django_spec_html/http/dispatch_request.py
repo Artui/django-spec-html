@@ -6,6 +6,7 @@ from typing import Any
 from django.http import HttpRequest, HttpResponseBase
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
+    UNSET,
     DispatchError,
     Grant,
     PoolSeeds,
@@ -44,6 +45,7 @@ def dispatch_request(
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     view: Any = None,
+    principal: Any = UNSET,
 ) -> HttpResponseBase:
     """Dispatch ``spec`` for ``request`` and answer it as JSON: the function a view calls.
 
@@ -53,6 +55,11 @@ def dispatch_request(
        ``PrincipalUnavailable``: a backend other than ``ModelBackend`` can log
        one in, and a deactivated principal never acts. Dispatch refuses one by
        the same rule; refusing here as well keeps the request unread for it.
+       ``principal`` names another, an ``ActingFor`` or an ``Impersonating``
+       included, read by
+       [`request_principal`][django_spec_html.http.request_principal.request_principal]:
+       an impersonation's subject becomes ``request.user`` before the
+       arguments are read.
     2. **The arguments** are
        [`request_arguments`][django_spec_html.http.request_arguments.request_arguments]
        for ``spec.parameters()``, with ``url_kwargs`` merged last under the
@@ -100,7 +107,7 @@ def dispatch_request(
     spec = kernel_spec(spec)
     call_context = html_call_context(request, view)
     try:
-        principal = request_principal(request)
+        principal = request_principal(request, principal)
         arguments = request_arguments(
             request,
             spec,

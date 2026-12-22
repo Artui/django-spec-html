@@ -1,0 +1,6 @@
+{% extends "django_spec_html/base.html" %}
+{% block content %}{% if impersonator %}
+<form method="post" action="{% url 'impersonate-stop' %}">{% csrf_token %}
+<p>{{ impersonator }}, you are logged in as {{ user }}. <button>Stop</button></p>
+</form>
+{% endif %}<ul>{% for note in rows %}<li>{{ note.title }}</li>{% endfor %}</ul>{% endblock %}

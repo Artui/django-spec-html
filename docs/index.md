@@ -26,6 +26,8 @@ and the admin face the pages are served from too:
   serves a spec's page as a Django admin action, on one row from its change
   page or on the rows selected in its changelist, inside the admin's chrome
   and its scope.
+- **[Impersonation](impersonation.md).** A page or a JSON view served to a
+  support agent as the customer they are logged in as, with the agent named.
 
 ```python
 from django_spec_html import SpecActionsMixin, SpecFormView, SpecSelectorView, SpecView

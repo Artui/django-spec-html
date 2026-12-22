@@ -101,10 +101,11 @@ a Validator's `parameters` may query to declare what it takes.
 [`SpecView`][django_spec_html.http.spec_view.SpecView] is one spec as a
 view, and every attribute can be passed to `as_view()` or set on a subclass:
 `spec`, `specs`, `success_status`, `unknown_arguments`, `pool_seeds`, `methods`,
-`route_kwargs` and `server_arguments`. Two methods a subclass may override,
-`get_pool_seeds(request)` and `get_server_arguments(request)`, are
-[what the request carries](#what-the-request-carries) to the call, and a
-third, `served_spec()`, chooses among `specs`.
+`route_kwargs` and `server_arguments`. Of the methods a subclass may override,
+`get_principal(request)` answers [whom the call runs as](#the-principal),
+`get_pool_seeds(request)` and `get_server_arguments(request)` are
+[what the request carries](#what-the-request-carries) to the call, and
+`served_spec()` chooses among `specs`.
 
 ```python
 --8<--
@@ -332,6 +333,15 @@ before it reads anything else. It raises `PrincipalUnavailable` for a
 deactivated account and returns `request.user` otherwise. Reading
 `request.user` is a session query, so an async view calls it off the event
 loop, as `adispatch_request` does.
+
+**A host may name another principal**: an `Impersonating`, a support agent
+logged in as a customer, or an `ActingFor`, an agent acting for a person. The
+views and [the pages](pages.md) ask `get_principal(request)`, which answers
+`request.user` unless overridden, and `dispatch_request`,
+`adispatch_request` and `request_principal` take it as `principal=`. The rule
+on deactivated accounts holds for every person it names. An impersonation's
+subject becomes `request.user`; [impersonation](impersonation.md) has the
+whole of it.
 
 ## What the request carries
 

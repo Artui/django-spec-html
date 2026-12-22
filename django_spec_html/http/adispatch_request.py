@@ -7,6 +7,7 @@ from asgiref.sync import sync_to_async
 from django.http import HttpRequest, HttpResponseBase
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
+    UNSET,
     DispatchError,
     Grant,
     PoolSeeds,
@@ -45,10 +46,11 @@ async def adispatch_request(
     pool_seeds: PoolSeeds = DEFAULT_POOL_SEEDS,
     unknown_arguments: UnknownArguments = UnknownArguments.REJECT,
     view: Any = None,
+    principal: Any = UNSET,
 ) -> HttpResponseBase:
     """[`dispatch_request`][django_spec_html.http.dispatch_request.dispatch_request], async.
 
-    The same principal, arguments, call context, statuses and refusals, and
+    The same principal, handed or read, arguments, call context, statuses and refusals, and
     the same ``view``, reached through
     [`adispatch`][django_service_specs.dispatch.adispatch.adispatch] and
     [`apresent`][django_service_specs.dispatch.apresent.apresent], so the
@@ -70,12 +72,12 @@ async def adispatch_request(
     spec = kernel_spec(spec)
     call_context = html_call_context(request, view)
     try:
-        principal, arguments = await sync_to_async(_read_request, thread_sensitive=True)(
-            spec, request, url_kwargs, route_kwargs, server_arguments, call_context
+        whom, arguments = await sync_to_async(_read_request, thread_sensitive=True)(
+            spec, request, principal, url_kwargs, route_kwargs, server_arguments, call_context
         )
         result = await adispatch(
             spec,
-            principal=principal,
+            principal=whom,
             arguments=arguments,
             grant=grant,
             pool_seeds=pool_seeds,
@@ -95,13 +97,14 @@ async def adispatch_request(
 def _read_request(
     spec: ServiceSpec | SelectorSpec,
     request: HttpRequest,
+    principal: Any,
     url_kwargs: Mapping[str, Any] | None,
     route_kwargs: Mapping[str, str | None] | tuple[str, ...] | None,
     server_arguments: ServerArguments | None,
     call_context: dict[str, Any],
 ) -> tuple[Any, dict[str, Any]]:
     """The principal, then the arguments, in the one executor hop they share."""
-    principal = request_principal(request)
+    principal = request_principal(request, principal)
     arguments = request_arguments(
         request,
         spec,

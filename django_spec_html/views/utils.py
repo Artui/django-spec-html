@@ -39,7 +39,6 @@ from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.utils.decorators import classonlymethod
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views import View
 from django.views.generic.base import ContextMixin, TemplateResponseMixin
 from django_service_specs import (
     DEFAULT_POOL_SEEDS,
@@ -57,6 +56,7 @@ from django_service_specs import (
     FileResult,
     FormValidator,
     Grant,
+    Impersonating,
     InvalidArguments,
     NotPermitted,
     Parameter,
@@ -98,6 +98,7 @@ from django_service_specs import (
     unmet_operation_affordance,
 )
 
+from django_spec_html.http.principal_view import PrincipalView
 from django_spec_html.http.request_principal import request_principal
 from django_spec_html.http.route_arguments import route_arguments
 from django_spec_html.http.utils import (
@@ -187,7 +188,7 @@ test_dates_in_the_forms_input_formats_are_read_as_the_form_reads_them (both
 date rows)."""
 
 
-class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
+class SpecRequestBase(TemplateResponseMixin, ContextMixin, PrincipalView):
     """What every page reads off a request: the hooks, the call context and the wrapper."""
 
     fragment_template_name: str | None = None
@@ -235,6 +236,10 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
 
     def _served(self, request: HttpRequest) -> Served:
         """What both hooks answer for ``request``, checked as ``SpecView`` checks them, once."""
+        try:
+            principal = self.handed_principal(request)
+        except (NotPermitted, PrincipalUnavailable) as refused:
+            raise denial(refused) from refused
         label = type(self).__name__
         server = checked_binding(label, self.get_server_arguments(request), self.server_arguments)
         seeds = checked_seeds(label, self.get_pool_seeds(request), self.pool_seeds, server)
@@ -243,7 +248,15 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
             server=server,
             seeds=seeds,
             call_context=html_call_context(request, self),
+            principal=principal,
         )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Django's context, and on an impersonated page ``impersonator``, the actor behind it."""
+        principal = self.handed_principal(self.request)
+        if isinstance(principal, Impersonating):
+            kwargs.setdefault("impersonator", principal.actor)
+        return super().get_context_data(**kwargs)
 
     def _rendered(self, context: dict[str, Any], *, status: int) -> HttpResponse:
         """``context`` as the page at ``status``, or as the form's fragment at 200."""
@@ -273,6 +286,7 @@ class SpecRequestBase(TemplateResponseMixin, ContextMixin, View):
             )
         )
         if scope_missing(spec, scope.keys() | captured):
+            _admit_impersonation(spec, served)
             return self._scope_page(spec, scope, captured)
         return dataclasses.replace(served, scope=scope, captured=captured)
 
@@ -587,7 +601,7 @@ class SpecPageBase(SpecRequestBase, metaclass=ABCMeta):
         if shown is not None:
             ambient = call_pool(principal, served) if pool is None else pool
             presented = PresentationContext(
-                principal,
+                principal.subject if isinstance(principal, Impersonating) else principal,
                 target,
                 MappingProxyType(ambient),
                 call_context=served.call_context,
@@ -730,6 +744,8 @@ class Served:
     """The spec's ``context_arguments`` the request carries, read once and coerced."""
     captured: frozenset[str] = frozenset()
     """The names the route captures as arguments, which the scope is not asked for."""
+    principal: Any = UNSET
+    """What ``get_principal`` answered, or ``UNSET`` where the call runs as ``request.user``."""
 
 
 def _page_specs(cls: type[SpecPageBase], initkwargs: Mapping[str, Any]) -> list[tuple[str, Any]]:
@@ -960,7 +976,7 @@ def admitted(
         call_context=served.call_context,
     )
     try:
-        principal = request_principal(request)
+        principal = request_principal(request, served.principal)
         if spec.context_arguments is not None:
             return principal, None, None
         seeds = resolve_seeds(
@@ -976,6 +992,16 @@ def admitted(
     except (NotPermitted, PrincipalUnavailable) as refused:
         raise denial(refused) from refused
     return principal, grant, seeds
+
+
+def _admit_impersonation(spec: ServiceSpec | SelectorSpec, served: Served) -> None:
+    """Ask policy and opt-out before the scope page; the grant answers the spec's own checks."""
+    whom = served.principal
+    if isinstance(whom, Impersonating):
+        try:
+            authorize(spec, whom, grant=Grant(spec, whom))
+        except (NotPermitted, PrincipalUnavailable) as refused:
+            raise denial(refused) from refused
 
 
 def _found(
