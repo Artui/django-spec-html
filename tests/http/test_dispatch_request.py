@@ -435,6 +435,13 @@ class Asked:
     request: str
 
 
+@dataclasses.dataclass
+class Viewed:
+    """A Validator field named like the call's ``view``."""
+
+    view: str
+
+
 class TestTheRequestAndTheView:
     """The call's context carries the request, and the view a host passes, to every stage."""
 
@@ -490,17 +497,15 @@ class TestTheRequestAndTheView:
         with pytest.raises(ImproperlyConfigured, match="'request' and 'view' are the call's own"):
             dispatch_request(spec, signed_in(FACTORY.get("/?request=x"), ada))
 
-    def test_a_field_named_request_is_read_from_data_beside_the_call_s(self, ada: Any) -> None:
-        seen: list[tuple[Any, Any]] = []
-
-        def service(*, data: Asked, request: Any) -> None:
-            seen.append((data.request, request))
-
-        spec = ServiceSpec(service=service, permissions=OPEN, validator=DataclassValidator(Asked))
-        request = post(ada, {"request": "submitted"})
-        assert dispatch_request(spec, request).status_code == 204
-        assert seen == [("submitted", request)]
-        assert seen[0][1] is request
+    @pytest.mark.parametrize(("fields", "name"), [(Asked, "request"), (Viewed, "view")])
+    def test_a_field_named_like_the_call_s_own_is_refused(
+        self, ada: Any, fields: type, name: str
+    ) -> None:
+        service = Record()
+        spec = ServiceSpec(service=service, permissions=OPEN, validator=DataclassValidator(fields))
+        with pytest.raises(ImproperlyConfigured, match="'request' and 'view' are the call's own"):
+            dispatch_request(spec, post(ada, {name: "submitted"}))
+        assert service.calls == []
 
 
 class TestTheCallsDeclaration:

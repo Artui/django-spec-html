@@ -1003,21 +1003,20 @@ def _found(
     arguments = with_binding(spec, merged, served)
     try:
         if spec.many and spec.collection_selector_spec is None:
-            probe = spec
             if spec.context_arguments is not None and seeds is None:
-                if ask_scope:
-                    probe = dataclasses.replace(spec, many_min_length=None)
+                rowless = {k: v for k, v in arguments.items() if k != spec.many_argument}
                 opened = check_call(
-                    probe,
+                    spec,
                     principal=principal,
-                    arguments={**arguments, spec.many_argument: []},
+                    arguments=rowless,
                     pool_seeds=served.seeds,
                     call_context=served.call_context,
+                    rows_pending=True,
                 )
                 grant, seeds = opened[1], opened.seeds
             if ask_scope:
                 authorize_scope(
-                    probe,
+                    spec,
                     principal,
                     None,
                     grant=cast("Grant", grant),

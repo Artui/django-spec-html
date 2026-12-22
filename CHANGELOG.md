@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Floors `django-service-specs>=0.49.0`** (was 0.48.0), and the lock pins 0.49.0. An
+  `ActingFor` principal, which that release adds, is not adopted here: the views and pages
+  dispatch the request's own user.
+- **A Validator with a top-level field named `request` or `view` is refused**, by the kernel's
+  0.49.0 rule that a reserved name is never a caller's. `dispatch_request` and the JSON views,
+  and `SpecFormView` on GET and POST, raise `ImproperlyConfigured` on every request to such a
+  spec, where the field used to be read from the caller into `data`. To migrate, rename the
+  field, and the key callers send. A field of a `many` spec's row, so of a formset's form, may
+  still have either name.
+
+### Fixed
+- **A refused POST on the formset page asks `build` and the class-level check once whatever the
+  spec's `many_min_length`.** This withdraws the exception 0.20.0 stated, under which a
+  `context_arguments` spec with a minimum of 1 or more, whose rows met it, was asked twice. The
+  page now checks the scope with the kernel's `check_call(..., rows_pending=True)` on the spec
+  itself, and hands `dispatch` the grant and the seeds it answers.
+
 ## [0.20.0] — 2026-12-18
 
 ### Changed
