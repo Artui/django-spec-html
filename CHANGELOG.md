@@ -13,9 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dispatch the request's own user.
 - **A Validator with a top-level field named `request` or `view` is refused**, by the kernel's
   0.49.0 rule that a reserved name is never a caller's. `dispatch_request` and the JSON views,
-  and `SpecFormView` on GET and POST, raise `ImproperlyConfigured` on every request to such a
-  spec, where the field used to be read from the caller into `data`. To migrate, rename the
-  field, and the key callers send. A field of a `many` spec's row, so of a formset's form, may
+  and `SpecFormView` on GET and POST, raise `ImproperlyConfigured` when a request reaches such
+  a spec, where the field used to be read from the caller into `data`. To migrate, rename the
+  field, and the key callers send or a typed `input_data` provider fills. A field of a `many` spec's row, so of a formset's form, may
   still have either name.
 
 ### Fixed
@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `context_arguments` spec with a minimum of 1 or more, whose rows met it, was asked twice. The
   page now checks the scope with the kernel's `check_call(..., rows_pending=True)` on the spec
   itself, and hands `dispatch` the grant and the seeds it answers.
+- **A formset POST whose scope names no row answers 404 whatever the spec's
+  `many_min_length`.** With a minimum of 1 or more it answered 500, a `TypeError`.
 
 ## [0.20.0] — 2026-12-18
 

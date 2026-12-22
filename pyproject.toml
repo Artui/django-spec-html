@@ -40,6 +40,8 @@ dependencies = [
     # kernel's specs, so this package cannot support a Django the kernel does
     # not.
     "django>=4.2",
+    # The formset page needs 0.49.0: ``check_call`` takes ``rows_pending=``, which
+    # checks a scope before its rows; below it a scoped formset raises ``TypeError``.
     # The status map needs 0.48.0: it names ``ContextRowNotFound``, from the kernel's
     # root; below it the package fails at import.
     # The page needs 0.39.0: ``spoken_choices`` gives back a choice's display,

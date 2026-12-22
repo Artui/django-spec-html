@@ -364,17 +364,18 @@ value per request while the name stays the declared one.
   request, which is MCP, the agent tools, the CLI and a task, the same
   callable is handed `None`, so a spec reading `request.team` is written for
   one transport. A spec reading `team` is one definition every transport
-  can seed, and the request reaches a callable with no hook at all. Neither
-  name is the caller's: a Validator whose top-level field is named `request`
-  or `view` is refused on every request as `ImproperlyConfigured`, on the
-  pages too, so rename the field. A field of a `many` spec's row may have
-  either name:
+  can seed, and the request reaches a callable with no hook at all:
 
   ```python
   --8<--
   docs/examples/http.py:call_context
   --8<--
   ```
+
+  Neither name is the caller's: a Validator whose top-level field is named
+  `request` or `view` is refused as `ImproperlyConfigured` when a request
+  reaches it, on the pages too, so rename the field. A field of a `many`
+  spec's row may have either name.
 
 - **`get_server_arguments(request)`** answers the kernel's
   [`ServerArguments`][django_service_specs.types.server_arguments.ServerArguments]:
