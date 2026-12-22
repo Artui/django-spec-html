@@ -93,7 +93,7 @@ DEEP_JSON = b"[" * 1_000_000 + b"]" * 1_000_000
 """A body nested past the decoder's reach, which ``json.loads`` answers with ``RecursionError``.
 
 The reach moves with the interpreter and with the thread. Through 3.13 it is
-a counter: about 1,000 levels on 3.10 and 3.11, and 10,000 on 3.12 and 3.13.
+a counter: about 1,000 levels on 3.11, and 10,000 on 3.12 and 3.13.
 From 3.14 it is the stack, and so the environment the suite runs in. On
 macOS: about 74,000 levels on an 8 MB main thread, 150,000 on the 16 MB
 thread macOS gives Python's workers, which is where the async path decodes,
