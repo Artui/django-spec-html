@@ -372,6 +372,11 @@ value per request while the name stays the declared one.
   --8<--
   ```
 
+  Neither name is the caller's: a Validator whose top-level field is named
+  `request` or `view` is refused as `ImproperlyConfigured` when a request
+  reaches it, on the pages too, so rename the field. A field of a `many`
+  spec's row may have either name.
+
 - **`get_server_arguments(request)`** answers the kernel's
   [`ServerArguments`][django_service_specs.types.server_arguments.ServerArguments]:
   values the server answers for, which outrank whatever the client sent,

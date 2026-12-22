@@ -478,6 +478,16 @@ class TestGet:
         with pytest.raises(PermissionDenied, match=r"^The acting principal is unavailable\.$"):
             get(form_view(entry_spec()), ada)
 
+    @pytest.mark.parametrize("name", ["request", "view"])
+    def test_a_field_named_like_the_call_s_own_is_refused(self, ada: Any, name: str) -> None:
+        form = type("Reserved", (forms.Form,), {name: forms.CharField()})
+        spec = entry_spec(validator=FormValidator(form))
+        with pytest.raises(ImproperlyConfigured, match="'request' and 'view' are the call's own"):
+            get(form_view(spec), ada)
+        with pytest.raises(ImproperlyConfigured, match="'request' and 'view' are the call's own"):
+            post(form_view(spec), ada, {name: "submitted"})
+        assert spec.service.calls == []
+
 
 class TestAnUpdatePage:
     """GET finds the row the post would act on, and the form shows it."""

@@ -468,6 +468,14 @@ class TestGet:
 class TestFoldingThePost:
     """Each sent form's row, in order, as one list under ``many_argument``."""
 
+    @pytest.mark.parametrize("name", ["request", "view"])
+    def test_a_row_s_field_may_be_named_like_the_call_s_own(self, ada: Any, name: str) -> None:
+        spec = many_spec(type("Named", (forms.Form,), {name: forms.CharField()}))
+        assert get(formset_view(spec), ada).status_code == 200
+        response = post(formset_view(spec), ada, posted({name: "submitted"}))
+        assert response.status_code == 302
+        assert rows(spec) == [{name: "submitted"}]
+
     def test_rows_fold_into_the_many_argument_list_in_order(self, ada: Any) -> None:
         spec = many_spec()
         data = posted({"title": "One"}, {"title": "Two", "count": "2"}, {"title": "Three"})

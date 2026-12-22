@@ -701,7 +701,7 @@ do, with the same attributes and hooks, checked by the same code:
   server's value. Anything else a template shows - the row's own fields, say -
   is what it is.
 
-**The seeds the spec's checks name are resolved once per request** (a refused formset POST with a minimum of rows can resolve them twice), after the
+**The seeds the spec's checks name are resolved once per request**, after the
 route is read and before the class-level check, by the kernel's
 [`resolve_seeds`][django_service_specs.dispatch.resolve_seeds.resolve_seeds]:
 every registered seed a check names at any of its three questions, as
@@ -798,7 +798,7 @@ The page waits for the scope before it asks anything of the spec. A GET or a pos
 carry every required scope argument renders the scope's own fields, a form that submits by GET,
 with `scope_only` in the context, and runs no check and no `build`. Once the request carries the
 scope, the posted form on a post, the query string on a GET, the page runs the whole call:
-`build` once (a refused formset POST with a minimum of rows can ask twice), the class-level check, the row's lookup and its checks, then the call. The form
+`build` once, the class-level check, the row's lookup and its checks, then the call. The form
 page lists the scope's fields ahead of the spec's own; the confirmation and formset pages repost the
 scope they were given as hidden fields, under `scope_inputs`.
 

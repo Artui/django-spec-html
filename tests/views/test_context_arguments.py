@@ -326,6 +326,35 @@ class TestAFormsetGivenAScope:
         assert [note.pk] == BUILT
         assert ASKED == ["class"]
 
+    def test_a_refused_post_meeting_a_minimum_asks_build_and_the_class_check_once(
+        self, ada: Any, note: Note
+    ) -> None:
+        ASKED.clear()
+        spec = dataclasses.replace(self.SPEC, validator=FormValidator(ShortForm), many_min_length=1)
+        view = SpecFormSetView.as_view(spec=spec, success_url="/done/")
+        data = self.rows(shelf=str(note.pk), **{"form-0-title": "too long"})
+        response = rendered(view(signed_in(FACTORY.post("/", data), ada)))
+        assert response.status_code == 400
+        assert [note.pk] == BUILT
+        assert ASKED == ["class"]
+
+    def test_a_scope_with_no_row_is_a_404_under_a_minimum_of_rows(self, ada: Any) -> None:
+        spec = dataclasses.replace(self.SPEC, many_min_length=1)
+        view = SpecFormSetView.as_view(spec=spec, success_url="/done/")
+        with pytest.raises(Http404):
+            view(signed_in(FACTORY.post("/", self.rows(shelf="999")), ada))
+
+    def test_a_list_the_server_binds_is_left_out_of_the_check(self, ada: Any, note: Note) -> None:
+        TAKEN.clear()
+        view = self.view(server_arguments=ServerArguments(values={"items": [{"title": "Ours"}]}))
+        response = view(signed_in(FACTORY.get(f"/?shelf={note.pk}"), ada))
+        assert response.status_code == 200
+        BUILT.clear()
+        posted = signed_in(FACTORY.post("/", self.rows(shelf=str(note.pk))), ada)
+        assert view(posted).status_code == 302
+        assert TAKEN == [[{"title": "Ours"}]]
+        assert [note.pk] == BUILT
+
     def test_a_shelf_the_check_refuses_is_a_403(self, ada: Any) -> None:
         locked = Note.objects.create(owner=ada, title="Locked")
         request = signed_in(FACTORY.post("/", self.rows(shelf=str(locked.pk))), ada)
