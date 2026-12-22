@@ -52,6 +52,12 @@ repos:
         language: pygrep
         types: [python]
 
+      - id: import-from-the-defining-module
+        name: "inside the package, import a name from the module that defines it"
+        entry: '^\s*from\s+django_spec_html(\.(http|model_admin|templatetags|types|views))?\s+import'
+        language: pygrep
+        files: '^django_spec_html/.*\.py$'
+
       - id: forbid-no-cover
         name: "no '# pragma: no cover': restructure the branch that cannot be reached"
         entry: '#\s*pragma:\s*no\s*(cover|branch)'
