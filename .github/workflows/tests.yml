@@ -49,6 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # check-changelog compares a pull request's merge with the branch it merges into.
+          fetch-depth: 2
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
@@ -163,6 +166,12 @@ jobs:
 
           print("BASE IMPORT OK", django_spec_html.__version__, django.get_version())
           PY
+
+      # Importing serves no page, and the suite above runs beside a dev group
+      # that can hold a dependency above its floor. So the same bare install
+      # serves a form page, and the script fails on a dependency off its floor.
+      - name: Serve a page on the package installed alone, at its floors
+        run: .venv-floor/bin/python scripts/serve_at_floors.py
 
   # A release PR merged without its bump releases nothing, green: `prepare` finds
   # the old version's tag and stops. This holds the bump on the PR instead. The
