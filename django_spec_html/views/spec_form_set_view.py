@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from typing import Any, Final, cast
 
 from django import forms
@@ -195,8 +195,9 @@ class SpecFormSetView(SpecPageBase):
     never read, so it refuses nothing, and the kernel drops it from the call
     besides. The single page shows such a field disabled and empty instead,
     once; here it would be repeated in every row. A refused row is still
-    validated with the field, blank, so the form's ``clean()`` finds it. The
-    key an edited set's rows are sent with cannot be withheld.
+    validated with the field, left blank, so the form's ``clean()`` finds what
+    Django gives it: a required field is not in ``cleaned_data``. The key an
+    edited set's rows are sent with cannot be withheld.
 
     **A success message** is ``success_message`` formatted with
     ``{"count": n}``, the number of rows the call carried, so
@@ -678,38 +679,12 @@ class _Withholding(BaseFormSet):
             whole[name].disabled = True
         form.initial = {**form.initial, **dict.fromkeys(held)}
         form.fields = whole
-        own = {name: value for name, value in vars(form).items() if name == "clean"}
-        vars(form)["clean"] = _finding_blanks(form, {name: whole[name] for name in held})
         try:
             clean_held_to_their_columns(form)
         finally:
             form.fields = shown
-            del vars(form)["clean"]
-            vars(form).update(own)
         for name in held:
             form.errors.pop(name, None)
-
-
-def _finding_blanks(
-    form: forms.BaseForm, held: Mapping[str, forms.Field]
-) -> Callable[[], dict[str, Any] | None]:
-    """``form.clean``, finding a blank for each ``held`` field refused as required, and only it."""
-    clean = form.clean
-
-    def cleaned() -> dict[str, Any] | None:
-        found = form.cleaned_data
-        blank = {name: field for name, field in held.items() if name not in found}
-        found.update({name: field.to_python(None) for name, field in blank.items()})
-        try:
-            answered = clean()
-        finally:
-            for name in blank:
-                found.pop(name, None)
-        if answered is None:
-            return None
-        return {name: value for name, value in answered.items() if name not in blank}
-
-    return cleaned
 
 
 def _without(formset_class: type[BaseFormSet], withheld: frozenset[str]) -> type[BaseFormSet]:

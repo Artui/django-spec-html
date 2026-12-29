@@ -8,6 +8,7 @@ from typing import Annotated, Any, TypedDict
 
 import pytest
 from django import forms
+from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
 from django.core.exceptions import (
     BadRequest,
@@ -2166,6 +2167,7 @@ class TestSpecsChosenPerRequest:
 
 
 WITHHELD_SECRET = ServerArguments(withheld=frozenset({"items.secret"}))
+WITHHELD_OWNER = ServerArguments(withheld=frozenset({"items.owner"}))
 
 
 class SecretRow(forms.Form):
@@ -2246,6 +2248,14 @@ def names_rendered(response: Any) -> set[str]:
 def withholding(spec: ServiceSpec, **initkwargs: Any) -> Any:
     initkwargs.setdefault("server_arguments", WITHHELD_SECRET)
     return page(spec, **initkwargs)
+
+
+def refused_beside(secret: forms.Field, filled: Any, user: Any, **methods: Any) -> Any:
+    """A post its title refuses, the server filling the withheld ``secret``."""
+    title = forms.CharField(max_length=5)
+    row = type("Row", (forms.Form,), {"title": title, "secret": secret, **methods})
+    view = withholding(many_spec(row, input_data=lambda: {"secret": filled}))
+    return post(view, user, posted({"title": "too long"}))
 
 
 class TestAWithheldRowField:
@@ -2333,7 +2343,7 @@ class TestAWithheldRowField:
         assert post(view, ada, posted({"title": "One", "secret": "s"})).status_code == 302
         assert spec.validator.lists[-1] == [{"title": "One"}]
 
-    def test_a_required_one_the_server_fills_is_blank_to_a_refused_row_s_clean(
+    def test_a_required_one_the_server_fills_is_absent_from_a_refused_row_s_clean(
         self, ada: Any
     ) -> None:
         seen: list[Any] = []
@@ -2343,7 +2353,7 @@ class TestAWithheldRowField:
             secret = forms.CharField()
 
             def clean(self) -> dict[str, Any]:
-                seen.append(self.cleaned_data["secret"])
+                seen.append(self.cleaned_data.get("secret", "absent"))
                 return self.cleaned_data
 
         def filled() -> dict[str, Any]:
@@ -2353,20 +2363,105 @@ class TestAWithheldRowField:
         response = post(view, ada, posted({"title": "too long"}))
         assert response.status_code == 400
         assert [list(each) for each in row_errors(response)] == [["title"]]
-        assert seen[-1] == ""
+        assert seen[-1] == "absent"
         assert post(view, ada, posted({"title": "One"})).status_code == 302
         assert seen[-1] == "ours"
 
-    def test_a_required_one_blank_reaches_no_check_but_the_form_s_clean(self, ada: Any) -> None:
+    def test_a_refused_row_s_clean_reading_a_required_one_unchecked_raises(self, ada: Any) -> None:
+        # The documented cost of handing ``clean()`` only what Django does.
+        def clean(form: forms.Form) -> None:
+            form.cleaned_data["secret"]
+
+        with pytest.raises(KeyError, match="secret"):
+            refused_beside(forms.CharField(), "ours", ada, clean=clean)
+
+    @pytest.mark.parametrize(
+        ("secret", "filled", "read"),
+        [
+            (forms.IntegerField(), lambda user: 1, lambda value: value > 0),
+            (forms.DateField(), lambda user: "2026-01-01", lambda value: value.year),
+            (
+                forms.ModelMultipleChoiceField(User.objects.all()),
+                lambda user: [user.pk],
+                lambda value: value.filter(),
+            ),
+        ],
+        ids=["integer", "date", "model-multiple-choice"],
+    )
+    def test_a_refused_row_s_clean_may_check_a_required_one_is_there(
+        self,
+        ada: Any,
+        secret: forms.Field,
+        filled: Callable[[Any], Any],
+        read: Callable[[Any], Any],
+    ) -> None:
+        def clean(form: forms.Form) -> None:
+            if "secret" in form.cleaned_data:
+                read(form.cleaned_data["secret"])
+
+        assert refused_beside(secret, filled(ada), ada, clean=clean).status_code == 400
+
+    def test_a_refused_row_s_clean_may_check_one_its_own_check_refused(self, ada: Any) -> None:
+        def clean_secret(form: forms.Form) -> int:
+            if form.cleaned_data["secret"] is None:
+                raise forms.ValidationError("Needed.")
+            return form.cleaned_data["secret"]
+
+        def clean(form: forms.Form) -> None:
+            if "secret" in form.cleaned_data:
+                assert form.cleaned_data["secret"] > 0
+
+        secret = forms.IntegerField(required=False)
+        response = refused_beside(secret, 1, ada, clean=clean, clean_secret=clean_secret)
+        assert response.status_code == 400
+
+    def test_a_refused_new_row_keeps_what_its_clean_fills_in(
+        self, ada: Any, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Note, "clean", lambda note: note.owner.pk)
+
+        class Owned(forms.ModelForm):
+            class Meta:
+                model = Note
+                fields = ("title", "owner")
+
+            def clean(self) -> dict[str, Any]:
+                self.cleaned_data["owner"] = ada
+                return self.cleaned_data
+
+        spec = many_spec(Owned, input_data=lambda: {"owner": ada.pk})
+        view = withholding(spec, server_arguments=WITHHELD_OWNER)
+        assert post(view, ada, posted({"title": "x" * 500})).status_code == 400
+
+    def test_a_refused_edited_row_s_clean_may_replace_its_cleaned_data(
+        self, ada: Any, notes: list[Note], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(Note, "clean", lambda note: note.owner.pk)
+
+        class Owned(forms.ModelForm):
+            class Meta:
+                model = Note
+                fields = ("title", "owner")
+
+            def clean(self) -> None:
+                self.cleaned_data = dict(self.cleaned_data)
+
+        owned = forms.modelformset_factory(Note, form=Owned, extra=0)
+        spec = edit_spec(
+            validator=FormValidator(owned.form, formset_class=owned),
+            input_data=lambda: {"owner": ada.pk},
+        )
+        data = {**management(3, 3), **_unchanged(notes), "form-0-title": "x" * 500}
+        view = page(spec, server_arguments=WITHHELD_OWNER)
+        assert edit_set_post(view, ada, data).status_code == 400
+
+    def test_a_required_one_reaches_no_check_of_a_refused_row(self, ada: Any) -> None:
         class Doubles(forms.Form):
             title = forms.CharField(max_length=5)
             secret = forms.IntegerField()
 
             def clean_secret(self) -> int:
                 return self.cleaned_data["secret"] * 2
-
-            def clean(self) -> None:
-                assert "secret" in self.cleaned_data
 
         view = withholding(many_spec(Doubles, input_data=lambda: {"secret": 1}))
         response = post(view, ada, posted({"title": "too long"}))

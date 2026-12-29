@@ -141,11 +141,14 @@ SpecFormSetView.as_view(
 - **A posted value is never read**, so a malformed one refuses nothing, and it
   never reaches the service.
 - **A refused row is still validated whole**, as the Validator validates it,
-  with the field blank: the form's `clean()` finds it in `cleaned_data`, a
-  required one too. It finds the blank even where the spec's `input_data` fills
-  the field for the service, so a rule demanding a value there shows its
-  message on a refused page. A refusal naming the field is its form's non-field error, prefixed with the
-  name, since there is no control to put it beside.
+  with the field left blank, even where the spec's `input_data` fills it for
+  the service. The form's `clean()` finds what Django gives it: an optional
+  field at its empty value, and a required one **not in `cleaned_data`**. So
+  read a required one with `cleaned_data.get("secret")`: a `clean()` that reads
+  `cleaned_data["secret"]` without checking raises `KeyError` on a refused
+  post, as it does on the single page. A refusal naming the field is its form's
+  non-field error, prefixed with the name, since there is no control to put it
+  beside.
 - **On an edited set, the form cleans a withheld field to its empty value**, as
   it cleans any field nobody sent: a stored `True` reaches the service as
   `False`. A service that saves the row whole writes that over the stored
