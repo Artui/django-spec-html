@@ -19,6 +19,7 @@ from django_service_specs import (
     FormValidator,
     InvalidArguments,
     Parameters,
+    ServerArguments,
     ServiceError,
     ServiceSpec,
     clean_held_to_their_columns,
@@ -183,9 +184,19 @@ class SpecFormSetView(SpecPageBase):
     set refuses its row on the form.
     ``as_view()`` checks the row form against the rows' parameters as
     ``SpecFormView`` checks its form against the spec's, except that a route
-    or ``server_arguments`` fills the call's top level and never a row, so
-    only the server's own keys fill a required row parameter the form leaves
-    out.
+    and the values ``server_arguments`` binds fill the call's top level and
+    never a row, so a required row parameter the form leaves out is one of the
+    server's own keys or one the binding withholds.
+
+    **A row field the server withholds is on no form.** Where
+    ``server_arguments`` withholds a path into a row, ``items.secret`` for a
+    list under ``items``, every form is built without that field: each row's,
+    ``formset.empty_form`` and the row an htmx add answers. A posted value is
+    never read, so it refuses nothing, and the kernel drops it from the call
+    besides. The single page shows such a field disabled and empty instead,
+    once; here it would be repeated in every row. A refused row is still
+    validated with the field, blank, so the form's ``clean()`` finds it. The
+    key an edited set's rows are sent with cannot be withheld.
 
     **A success message** is ``success_message`` formatted with
     ``{"count": n}``, the number of rows the call carried, so
@@ -275,7 +286,12 @@ class SpecFormSetView(SpecPageBase):
     @classmethod
     def _check_page(cls, label: str, spec: ServiceSpec, initkwargs: Mapping[str, Any]) -> None:
         """Refuse the row form against the spec, a target display, ``extra``, or a button."""
-        _check_row_form(label, spec, initkwargs.get("form_class", cls.form_class))
+        withheld = _withheld_in_rows(spec, initkwargs.get("server_arguments", cls.server_arguments))
+        _check_row_form(label, spec, initkwargs.get("form_class", cls.form_class), withheld)
+        if isinstance(spec.validator, FormValidator):
+            edits = _model_formset(spec.validator.formset_class)
+            if edits is not None:
+                _check_key_is_sent(label, spec, cast("type[Model]", edits.model), withheld)
         if initkwargs.get("display_target", cls.display_target):
             raise ImproperlyConfigured(
                 f"{label} serves a many spec, whose set the formset itself shows, one form a "
@@ -319,6 +335,9 @@ class SpecFormSetView(SpecPageBase):
         else:
             keywords = page_form_kwargs(self)
         formset_class = _formset_class(spec, self.form_class, self.extra, served)
+        withheld = _withheld_in_rows(spec, served.server)
+        if withheld:
+            formset_class = _without(formset_class, withheld)
         data = bound.get("data")
         if data is not None and self.add_button in data:
             bound = {**bound, "data": _one_more_form(formset_class, data)}
@@ -414,8 +433,11 @@ class SpecFormSetView(SpecPageBase):
         for each in form.forms:
             without_errors(each)
         if isinstance(refused, InvalidArguments) and self.form_class is None and not spec.partial:
+            clean = (
+                form.clean_row if isinstance(form, _Withholding) else clean_held_to_their_columns
+            )
             for row in sent:
-                clean_held_to_their_columns(row)
+                clean(row)
         _set_formset_errors(form, _split(refusal_tree(refused), sent, spec.many_argument))
         return self._rendered(self.get_context_data(formset=form, **context), status=status)
 
@@ -458,7 +480,9 @@ def _check_add_button(label: str, add: Any, commit: Any) -> None:
         )
 
 
-def _check_row_form(label: str, spec: ServiceSpec, form_class: Any) -> None:
+def _check_row_form(
+    label: str, spec: ServiceSpec, form_class: Any, withheld: frozenset[str]
+) -> None:
     """Refuse a row form the spec's rows would not read, or no form over a non-form Validator."""
     validator = spec.validator
     if form_class is None:
@@ -471,7 +495,7 @@ def _check_row_form(label: str, spec: ServiceSpec, form_class: Any) -> None:
         return
     rows = _rows_parameters(spec, spec.parameters(call_context=html_stamp()))
     posted = checked_page_form(label, validator, form_class, rows)
-    filled = server_owned_keys(spec)
+    filled = server_owned_keys(spec) | withheld
     if spec.collection_selector_spec is not None:
         filled |= {DELETION_FIELD_NAME}
         deletion = rows.get(DELETION_FIELD_NAME)
@@ -487,6 +511,26 @@ def _check_row_form(label: str, spec: ServiceSpec, form_class: Any) -> None:
                 f"{label}.form_class {form_class.__name__} does not post {name!r}, which each "
                 "row requires, and the server does not fill it."
             )
+
+
+def _withheld_in_rows(spec: ServiceSpec, server: ServerArguments | None) -> frozenset[str]:
+    """The paths ``server`` withholds inside each row, read from the row: a field's is its name."""
+    prefix = f"{spec.many_argument}."
+    withheld = frozenset() if server is None else server.withheld
+    return frozenset(name.removeprefix(prefix) for name in withheld if name.startswith(prefix))
+
+
+def _check_key_is_sent(
+    label: str, spec: ServiceSpec, model: type[Model], withheld: frozenset[str]
+) -> None:
+    """Refuse a binding that withholds the key each row of an edited set is sent with."""
+    key = cast(Any, model)._meta.pk.name
+    if key in withheld:
+        raise ImproperlyConfigured(
+            f"{label} edits a set, and server_arguments withholds the key {key!r} each row is "
+            f"sent with, so no row could be told from a new one: drop "
+            f"{spec.many_argument}.{key} from withheld."
+        )
 
 
 def _formset_class(
@@ -600,6 +644,40 @@ def _set_formset_errors(formset: BaseFormSet, non_form: list[str]) -> None:
     )
 
 
+class _Withholding(BaseFormSet):
+    """A formset whose forms, the empty one included, leave out each field in ``withheld``."""
+
+    withheld: frozenset[str] = frozenset()
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        self.whole: dict[forms.BaseForm, dict[str, forms.Field]] = {}
+        super().__init__(*args, **kwargs)
+
+    def add_fields(self, form: forms.BaseForm, index: int | None) -> None:
+        super().add_fields(form, index)
+        self.whole[form] = dict(form.fields)
+        for name in self.withheld:
+            form.fields.pop(name, None)
+
+    def clean_row(self, form: forms.BaseForm) -> None:
+        """Validate ``form`` with its withheld fields blank, as the Validator does, not shown."""
+        shown, whole = form.fields, self.whole[form]
+        held = self.withheld & whole.keys()
+        for name in held:
+            whole[name].disabled = True
+        form.initial = {**form.initial, **dict.fromkeys(held)}
+        form.fields = whole
+        clean_held_to_their_columns(form)
+        form.fields = shown
+        for name in held:
+            form.errors.pop(name, None)
+
+
+def _without(formset_class: type[BaseFormSet], withheld: frozenset[str]) -> type[BaseFormSet]:
+    """``formset_class``, its forms built without the ``withheld`` fields."""
+    return type(formset_class.__name__, (_Withholding, formset_class), {"withheld": withheld})
+
+
 class _EditedSet(BaseFormSet):
     """A plain formset editing a set: one prefilled form a row, each posting its row's key."""
 
@@ -637,6 +715,7 @@ def _keyed_rows(
             f"{label} edits the rows its spec's collection_selector_spec resolves, each sent "
             f"with its key {key!r}, which the spec's rows do not declare."
         )
+    _check_key_is_sent(label, spec, target.model, _withheld_in_rows(spec, served.server))
     return target
 
 

@@ -385,7 +385,8 @@ def checked_seeds(
 ) -> PoolSeeds:
     """``seeds``, a hook's per-call seeds, refused where one takes a name ``served`` answers."""
     bound, withheld = _split(served)
-    occupied = sorted((bound | withheld) & (seeds.names - declared.names))
+    around = {name.partition(".")[0] for name in withheld}
+    occupied = sorted((bound | withheld | around) & (seeds.names - declared.names))
     if occupied:
         raise ImproperlyConfigured(
             f"{label}.get_pool_seeds() adds {', '.join(occupied)}, which "

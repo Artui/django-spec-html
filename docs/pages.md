@@ -703,7 +703,11 @@ do, with the same attributes and hooks, checked by the same code:
   post's arguments before dispatch, and over the route's before the target is
   found, so a target selector reading a bound parameter finds the row by the
   server's value. Anything else a template shows - the row's own fields, say -
-  is what it is.
+  is what it is. **A withheld field of a formset's rows is left out instead**:
+  one disabled, empty control tells a person the field is not theirs to fill,
+  and the same control in every row tells them nothing more.
+  [A field the server withholds](formsets.md#a-field-the-server-withholds) has
+  that page's rule.
 
 **The seeds the spec's checks name are resolved once per request**, after the
 route is read and before the class-level check, by the kernel's
@@ -771,7 +775,7 @@ checks `server_arguments` with the kernel's `check_server_arguments` against
 the declared `pool_seeds`, and refuses a `route_kwargs` filling a name the
 binding answers for. On each request, a per-call binding that binds or
 withholds other names than the declared one, a seed added per call under a
-bound or withheld name, and a route capture filling a name the server answers
+bound or withheld name or around a withheld path, and a route capture filling a name the server answers
 for are each refused as `ImproperlyConfigured`, the last pointing at
 `route_kwargs={name: None}`.
 
@@ -1115,8 +1119,9 @@ set is the formset's non-form errors. **The rule over the set is the
 Validator's own `validated_many`**, which raises it under `non_field_errors`;
 the page adds none. `as_view()` checks the row form against each row's
 parameters, not the call's top level, with the form page's checks; a route
-and `server_arguments` fill the top level only, so a required row parameter
-the form leaves out passes only where the server's own keys fill it.
+and the values `server_arguments` binds fill the top level only, so a required
+row parameter the form leaves out passes only where the server's own keys fill
+it or `server_arguments` [withholds it](formsets.md#a-field-the-server-withholds).
 
 **A spec with a `collection_selector_spec` edits its set.** GET builds one
 prefilled form a row of the set the selector resolves, each carrying the row's

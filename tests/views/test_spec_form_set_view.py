@@ -36,6 +36,7 @@ from django_service_specs import (
     PermissionCheck,
     SelectorKind,
     SelectorSpec,
+    ServerArguments,
     ServiceConflict,
     ServiceSpec,
     ServiceValidationError,
@@ -2162,3 +2163,183 @@ class TestSpecsChosenPerRequest:
         ]
         response = post(view, ada, posted({"count": "13"}))
         assert row_errors(response) == [{"__all__": [UNLUCKY]}]
+
+
+WITHHELD_SECRET = ServerArguments(withheld=frozenset({"items.secret"}))
+
+
+class SecretRow(forms.Form):
+    """A row whose ``clean()`` indexes the field the server withholds, as a form may."""
+
+    title = forms.CharField(max_length=5)
+    secret = forms.CharField(required=False, initial="shown")
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        if cleaned["secret"]:
+            raise forms.ValidationError("The posted secret was read.")
+        return cleaned
+
+
+@dataclasses.dataclass
+class SecretNote:
+    title: str
+    id: int | None = None
+    DELETE: bool = False
+    secret: str = ""
+
+
+class SecretNoteRow(forms.Form):
+    title = forms.CharField()
+    secret = forms.CharField(required=False)
+
+
+class SecretNoteForm(forms.ModelForm):
+    """A model's row with a field of its own beside the model's."""
+
+    secret = forms.CharField(required=False)
+
+    class Meta:
+        model = Note
+        fields = ("title",)
+
+
+SecretSet = forms.formset_factory(SecretRow, extra=2)
+
+
+SecretNoteSet = forms.modelformset_factory(Note, form=SecretNoteForm, extra=1, can_delete=True)
+
+
+def names_rendered(response: Any) -> set[str]:
+    """Every form control's name on the page, and in the formset's empty form."""
+    empty = str(response.context_data["formset"].empty_form)
+    return set(re.findall(r'name="([^"]+)"', response.rendered_content + empty))
+
+
+def withholding(spec: ServiceSpec, **initkwargs: Any) -> Any:
+    initkwargs.setdefault("server_arguments", WITHHELD_SECRET)
+    return page(spec, **initkwargs)
+
+
+class TestAWithheldRowField:
+    @pytest.mark.parametrize(
+        ("spec", "initkwargs"),
+        [
+            (many_spec(SecretRow), {}),
+            (many_spec(validator=FormValidator(SecretRow, formset_class=SecretSet)), {}),
+            (
+                edit_spec(validator=FormValidator(SecretNoteSet.form, formset_class=SecretNoteSet)),
+                {},
+            ),
+            (
+                row_form_class_many_spec(DataclassValidator(SecretNote)),
+                {"form_class": SecretNoteRow},
+            ),
+            (edit_form_class_edit_spec(SecretNote), {"form_class": SecretNoteRow}),
+        ],
+        ids=["form", "formset-class", "model-formset", "form-class", "form-class-edit"],
+    )
+    def test_no_row_renders_it_the_empty_one_included(
+        self, ada: Any, notes: list[Note], spec: ServiceSpec, initkwargs: dict[str, Any]
+    ) -> None:
+        shown = names_rendered(get(page(spec, **initkwargs), ada))
+        assert {"form-0-secret", "form-__prefix__-secret"} <= shown
+        rendered = names_rendered(get(withholding(spec, **initkwargs), ada))
+        assert rendered == {name for name in shown if not name.endswith("-secret")}
+
+    def test_a_posted_value_never_reaches_the_service(self, ada: Any) -> None:
+        spec = many_spec(SecretRow)
+        data = posted({"title": "One", "secret": "s"}, {"secret": "s"})
+        assert post(withholding(spec), ada, data).status_code == 302
+        assert rows(spec) == [{"title": "One"}]
+
+    def test_a_malformed_posted_value_refuses_no_row(self, ada: Any) -> None:
+        spec = many_spec()
+        held = ServerArguments(withheld=frozenset({"items.count"}))
+        data = posted({"title": "One", "count": "many"})
+        assert post(withholding(spec, server_arguments=held), ada, data).status_code == 302
+        assert rows(spec) == [{"title": "One", "urgent": False}]
+
+    def test_a_refused_post_leaves_it_out_and_still_runs_the_row_s_clean(self, ada: Any) -> None:
+        spec = many_spec(SecretRow)
+        data = posted({"title": "too long", "secret": "s"}, {"title": "One", "secret": "s"})
+        response = post(withholding(spec), ada, data)
+        assert response.status_code == 400
+        [first, second] = row_errors(response)
+        assert (list(first), second) == (["title"], {})
+        assert not {name for name in names_rendered(response) if name.endswith("-secret")}
+
+    def test_a_refusal_naming_it_is_a_prefixed_error_of_its_row(self, ada: Any) -> None:
+        def refuses(**pool: Any) -> None:
+            raise ServiceValidationError({"items": {0: {"secret": ["No secret."]}}})
+
+        spec = ServiceSpec(
+            service=refuses, permissions=OPEN, many=True, validator=FormValidator(SecretRow)
+        )
+        response = post(withholding(spec), ada, posted({"title": "One"}))
+        assert row_errors(response) == [{"__all__": ["secret: No secret."]}]
+
+    def test_the_form_s_own_refusal_of_it_is_placed_once(self, ada: Any) -> None:
+        class Insists(SecretRow):
+            def clean_secret(self) -> str:
+                raise forms.ValidationError("A secret is needed.")
+
+            def clean(self) -> dict[str, Any]:
+                return self.cleaned_data
+
+        response = post(withholding(many_spec(Insists)), ada, posted({"title": "One"}))
+        assert row_errors(response) == [{"__all__": ["secret: A secret is needed."]}]
+
+    def test_an_added_row_leaves_it_out(self, ada: Any) -> None:
+        view = withholding(many_spec(SecretRow), commit_button="save", add_button="add")
+        data = posted({"title": "One"}, add="")
+        plain = post(view, ada, data)
+        assert "form-1-title" in names_rendered(plain)
+        assert "-secret" not in plain.rendered_content
+        headers = {**HTMX, "HTTP_HX_TARGET": "spec-form-set-rows"}
+        content = post(view, ada, data, **headers).content.decode()
+        assert 'name="form-1-title"' in content
+        assert "-secret" not in content
+
+    def test_a_name_beside_the_list_and_a_deeper_path_take_no_row_field(self, ada: Any) -> None:
+        nested = Parameters.of(Parameter("title", "string"))
+        spec = row_form_class_many_spec(
+            Declared(
+                Parameter("title", "string", required=True),
+                Parameter("place", "object", fields=nested),
+            ),
+            reads=Parameters.of(Parameter("title", "string")),
+        )
+        held = ServerArguments(withheld=frozenset({"title", "items.place.title"}))
+        view = page(spec, form_class=TitleOnlyRow, server_arguments=held)
+        assert "form-0-title" in names_rendered(get(view, ada))
+
+    def test_a_required_row_parameter_with_a_default_may_be_left_out_of_the_row_form(self) -> None:
+        kind = Parameter("kind", "string", required=True, default="book")
+        spec = row_form_class_many_spec(Declared(Parameter("title", "string", required=True), kind))
+        assert "does not post 'kind'" in refusal(spec, TitleOnlyRow)
+        held = ServerArguments(withheld=frozenset({"items.kind"}))
+        page(spec, form_class=TitleOnlyRow, server_arguments=held)
+
+    def test_withholding_a_model_formset_s_key_is_refused_at_as_view(self) -> None:
+        held = ServerArguments(withheld=frozenset({"items.id"}))
+        with pytest.raises(ImproperlyConfigured, match="withholds the key 'id'"):
+            page(edit_spec(), server_arguments=held)
+
+    def test_withholding_an_edited_set_s_key_is_refused_when_it_is_built(self, ada: Any) -> None:
+        held = ServerArguments(withheld=frozenset({"items.id"}))
+        view = edit_form_class_page(edit_form_class_edit_spec(), server_arguments=held)
+        with pytest.raises(ImproperlyConfigured, match="withholds the key 'id'"):
+            get(view, ada)
+
+    def test_a_withheld_delete_offers_no_box_and_deletes_no_row(
+        self, ada: Any, notes: list[Note]
+    ) -> None:
+        spec = edit_spec()
+        held = ServerArguments(withheld=frozenset({"items.DELETE"}))
+        view = page(spec, server_arguments=held)
+        assert not {name for name in names_rendered(get(view, ada)) if name.endswith("-DELETE")}
+        data = {**management(3, 3), **_unchanged(notes), "form-0-DELETE": "on"}
+        assert edit_set_post(view, ada, data).status_code == 302
+        [call] = spec.service.calls
+        assert [row.get("DELETE") for row in call["items"]] == [False, False, False]

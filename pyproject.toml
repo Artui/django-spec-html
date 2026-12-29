@@ -39,6 +39,8 @@ dependencies = [
     # kernel's specs, so this package cannot support a Django the kernel does
     # not.
     "django>=4.2",
+    # The formset page needs 0.53.0: ``ServerArguments.withheld`` takes a path into a
+    # row, whose field the page leaves out; below it ``as_view()`` refuses the path.
     # The principal needs 0.50.0: ``Impersonating``, from the kernel's root; below it
     # the package fails at import.
     # The formset page needs 0.49.0: ``check_call`` takes ``rows_pending=``, which
@@ -97,7 +99,7 @@ dependencies = [
     # the kernel's root also exported its own copy of the ten JSON names, so
     # one process held two ``SpecView`` classes. Every other name the moved
     # code reads at the kernel's root is public from 0.10.0.
-    "django-service-specs>=0.50.0",
+    "django-service-specs>=0.53.0",
 ]
 
 [project.urls]

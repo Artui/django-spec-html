@@ -399,8 +399,10 @@ value per request while the name stays the declared one.
   values per request, and each is checked on every call, but it binds and
   withholds the declared names exactly, or the request raises
   `ImproperlyConfigured`, since the check at `as_view()` never saw any
-  other. **A seed `get_pool_seeds` adds under a name the binding binds or
-  withholds is refused the same way**: declared in `pool_seeds`, the
+  other. A withheld name may be the path of a field inside a parameter, such
+  as `items.secret` in each row of a `many` spec, and a JSON body's value there
+  is dropped. **A seed `get_pool_seeds` adds under a name the binding binds or
+  withholds, or around a path it withholds, is refused the same way**: declared in `pool_seeds`, the
   `as_view()` check would have refused the binding with it.
 
 Both hooks are plain `def`, and `as_view()` refuses an `async def` one:
