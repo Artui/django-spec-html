@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-29
+
 ### Changed
 - **Floors `django-service-specs>=0.53.0`** (was 0.50.0), and the lock pins 0.53.0. From it
   `ServerArguments.withheld` takes the path of a field inside a parameter, such as
@@ -1231,7 +1233,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/Artui/django-spec-html/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/Artui/django-spec-html/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/Artui/django-spec-html/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Artui/django-spec-html/compare/v0.19.0...v0.20.0
