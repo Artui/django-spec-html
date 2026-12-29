@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] — 2026-12-29
+
+### Changed
+- **Floors `django-service-specs>=0.53.0`** (was 0.50.0), and the lock pins 0.53.0. From it
+  `ServerArguments.withheld` takes the path of a field inside a parameter, such as
+  `items.secret` in each row of a `many` spec, on every view here that takes
+  `server_arguments`. Below it `as_view()` refused such a path. Nothing else is owed.
+- **`SpecFormSetView` leaves a withheld row field out of its forms**: every row's, the formset's
+  `empty_form` and the row an htmx add answers, whether the rows come from the Validator's
+  form, its `formset_class`, a model formset or `form_class`. A posted value is never read, so
+  a malformed one refuses nothing. A refused row is still validated with the field, left blank, so
+  a required one is not in the `cleaned_data` its form's `clean()` reads, as on `SpecFormView`:
+  read it with `.get()`. A refusal naming the field is a non-field error of its form.
+  `SpecFormView` still shows a withheld field disabled and empty.
+- **A row form may leave out a required row parameter the server withholds**, which the kernel
+  allows where the parameter declares a default.
+- **`SpecFormSetView` refuses a binding that withholds the key of the set it edits**, with
+  `ImproperlyConfigured`: at `as_view()` for a model formset, and when the set is first built for
+  a `form_class`. Without the key no row could be told from a new one.
+- **A seed `get_pool_seeds` adds around a withheld path is refused**, as one under a withheld name
+  is, on every view.
+
 ## [0.22.0] — 2026-12-22
 
 ### Added
@@ -1211,7 +1233,8 @@ form.
   so a refused post answers at the status a JSON client reads for the same
   refusal.
 
-[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/Artui/django-spec-html/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/Artui/django-spec-html/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/Artui/django-spec-html/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/Artui/django-spec-html/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/Artui/django-spec-html/compare/v0.19.0...v0.20.0

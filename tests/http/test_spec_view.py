@@ -326,6 +326,24 @@ class TestRouteKwargs:
 
 
 class TestPoolSeeds:
+    def test_a_per_call_seed_around_a_withheld_path_is_refused(self, ada: Any) -> None:
+        inside = Parameters.of(Parameter("secret", "string"))
+
+        class Seeded(SpecView):
+            spec = SelectorSpec(
+                kind=SelectorKind.LIST,
+                selector=lambda *, place=None: [],
+                reads=Parameters.of(Parameter("place", "object", fields=inside, reflected=True)),
+                permissions=OPEN,
+            )
+            server_arguments = ServerArguments(withheld=frozenset({"place.secret"}))
+
+            def get_pool_seeds(self, request: Any) -> PoolSeeds:
+                return self.pool_seeds.extend(place=lambda: {"secret": "seeded"})
+
+        with pytest.raises(ImproperlyConfigured, match=r"get_pool_seeds\(\) adds place, which"):
+            query(Seeded.as_view(), ada, "/")
+
     def test_a_per_call_seed_occupying_a_bound_name_is_refused(self, ada: Any) -> None:
         # Declared in ``pool_seeds``, the as_view check would refuse this
         # binding; added per call, every request would answer a 400.
@@ -359,6 +377,23 @@ class TestPoolSeeds:
 
         with pytest.raises(ImproperlyConfigured, match="a provider or a pool seed fills it"):
             send(Seeded.as_view(), "POST", ada, {"title": "x"})
+
+    def test_a_json_row_s_withheld_field_never_reaches_the_service(self, ada: Any) -> None:
+        @dataclasses.dataclass
+        class Row:
+            title: str
+            secret: str = "unset"
+
+        spec = ServiceSpec(
+            service=Record(), validator=DataclassValidator(Row), many=True, permissions=OPEN
+        )
+        view = configured(
+            spec=spec, server_arguments=ServerArguments(withheld=frozenset({"items.secret"}))
+        )
+        sent = {"items": [{"title": "One", "secret": 7}]}
+        assert send(view, "POST", ada, sent).status_code < 300
+        [call] = spec.service.calls
+        assert [(row.title, row.secret) for row in call["data"]] == [("One", "unset")]
 
     def test_a_per_call_seed_occupying_a_withheld_name_is_refused(self, ada: Any) -> None:
         # Withheld and seeded, the withholding would do nothing.

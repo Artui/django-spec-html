@@ -120,6 +120,46 @@ order as one list under `many_argument`, and the service receives it once.
   list, never inside a row, and checked against the spec's top level: a
   `many` spec's `reads`.
 
+## A field the server withholds
+
+`server_arguments` may withhold a field inside each row, by its path: the
+list's `many_argument`, a dot and the field's name.
+
+```python
+SpecFormSetView.as_view(
+    spec=add_books_spec,
+    server_arguments=ServerArguments(withheld=frozenset({"items.secret"})),
+    success_url="/books/",
+)
+```
+
+- **No row renders the field**: not a form of the set, not a blank one, not
+  `formset.empty_form`, and not the row an htmx add answers. So it is however
+  the page builds its rows: the Validator's form, its `formset_class`, a model
+  formset, or `form_class`. The single page
+  [disables such a field](pages.md#what-the-request-carries) instead.
+- **A posted value is never read**, so a malformed one refuses nothing, and it
+  never reaches the service.
+- **A refused row is still validated whole**, as the Validator validates it,
+  with the field left blank, even where the spec's `input_data` fills it for
+  the service. The form's `clean()` finds what Django gives it: an optional
+  field at its empty value, and a required one **not in `cleaned_data`**. So
+  read a required one with `cleaned_data.get("secret")`: a `clean()` that reads
+  `cleaned_data["secret"]` without checking raises `KeyError` on a refused
+  post, as it does on the single page. A refusal naming the field is its form's
+  non-field error, prefixed with the name, since there is no control to put it
+  beside.
+- **On an edited set, the form cleans a withheld field to its empty value**, as
+  it cleans any field nobody sent: a stored `True` reaches the service as
+  `False`. A service that saves the row whole writes that over the stored
+  value, so save the other fields alone, or leave the field off the row form.
+- **The key of an edited set cannot be withheld**: without it no row could be
+  told from a new one. A model formset is refused at `as_view()`, and a set
+  edited through `form_class` when it is first built. Withholding a declared
+  `DELETE` offers no box, so the page deletes no row.
+- **A path that goes deeper than a row's own field** takes no control off the
+  form. The kernel still drops what it names.
+
 ## A refused post
 
 A refused post re-renders the formset at the status the
@@ -257,6 +297,7 @@ a spec that is not `many`; a Validator's model formset on a spec with no
 not a non-negative int; an `add_button` that is not a button's name, is set
 without a `commit_button`, or is the `commit_button`; a `redirect_field_name`
 that is either button; and either button or the `redirect_field_name` named
-under the formset's `form-` prefix, which every post carries. Then every check
+under the formset's `form-` prefix, which every post carries; and a
+`server_arguments` withholding the key a model formset's rows are sent with. Then every check
 the single page makes of the request's hooks. The view is **sync only** in this
 release.
