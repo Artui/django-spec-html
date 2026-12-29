@@ -2210,6 +2210,24 @@ SecretSet = forms.formset_factory(SecretRow, extra=2)
 SecretNoteSet = forms.modelformset_factory(Note, form=SecretNoteForm, extra=1, can_delete=True)
 
 
+class ReadsEachForm(forms.BaseFormSet):
+    """Reaches into each built form, as a project's formset often does."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for form in self.forms:
+            form.fields["secret"].help_text = "Ours."
+
+
+class AssignsToEachForm(forms.BaseFormSet):
+    """Puts the field on each built form."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for form in self.forms:
+            form.fields["secret"] = forms.CharField(required=False)
+
+
 def names_rendered(response: Any) -> set[str]:
     """Every form control's name on the page, and in the formset's empty form."""
     empty = str(response.context_data["formset"].empty_form)
@@ -2289,6 +2307,76 @@ class TestAWithheldRowField:
 
         response = post(withholding(many_spec(Insists)), ada, posted({"title": "One"}))
         assert row_errors(response) == [{"__all__": ["secret: A secret is needed."]}]
+
+    @pytest.mark.parametrize("base", [ReadsEachForm, AssignsToEachForm])
+    def test_a_formset_class_that_touches_its_built_forms_leaves_it_out(
+        self, ada: Any, base: type[forms.BaseFormSet]
+    ) -> None:
+        touching = forms.formset_factory(SecretRow, formset=base)
+        spec = many_spec(validator=Watched(SecretRow, formset_class=touching))
+        view = withholding(spec)
+        refused = post(view, ada, posted({"title": "too long", "secret": "s"}))
+        assert refused.status_code == 400
+        for response in (get(view, ada), refused):
+            names = names_rendered(response)
+            assert "form-0-title" in names
+            assert not {name for name in names if name.endswith("-secret")}
+        assert post(view, ada, posted({"title": "One", "secret": "s"})).status_code == 302
+        assert spec.validator.lists[-1] == [{"title": "One"}]
+
+    def test_a_required_one_the_server_fills_is_blank_to_a_refused_row_s_clean(
+        self, ada: Any
+    ) -> None:
+        seen: list[Any] = []
+
+        class Required(forms.Form):
+            title = forms.CharField(max_length=5)
+            secret = forms.CharField()
+
+            def clean(self) -> dict[str, Any]:
+                seen.append(self.cleaned_data["secret"])
+                return self.cleaned_data
+
+        def filled() -> dict[str, Any]:
+            return {"secret": "ours"}
+
+        view = withholding(many_spec(Required, input_data=filled))
+        response = post(view, ada, posted({"title": "too long"}))
+        assert response.status_code == 400
+        assert [list(each) for each in row_errors(response)] == [["title"]]
+        assert seen[-1] == ""
+        assert post(view, ada, posted({"title": "One"})).status_code == 302
+        assert seen[-1] == "ours"
+
+    def test_a_form_that_dropped_it_itself_is_refused_as_any_other(self, ada: Any) -> None:
+        class Drops(forms.Form):
+            title = forms.CharField(max_length=5)
+            secret = forms.CharField(required=False)
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                if self.is_bound:
+                    del self.fields["secret"]
+
+        response = post(withholding(many_spec(Drops)), ada, posted({"title": "too long"}))
+        assert [list(each) for each in row_errors(response)] == [["title"]]
+
+    def test_an_edited_row_reaches_the_service_with_it_at_its_empty_value(self, ada: Any) -> None:
+        class Flagged(forms.ModelForm):
+            flag = forms.BooleanField(required=False, initial=True)
+
+            class Meta:
+                model = Note
+                fields = ("title",)
+
+        note = ada.notes.create(title="First")
+        flagged = forms.modelformset_factory(Note, form=Flagged, extra=0)
+        spec = edit_spec(validator=FormValidator(flagged.form, formset_class=flagged))
+        held = ServerArguments(withheld=frozenset({"items.flag"}))
+        data = {**management(1, 1), **_unchanged([note])}
+        assert edit_set_post(page(spec, server_arguments=held), ada, data).status_code == 302
+        [call] = spec.service.calls
+        assert [row["flag"] for row in call["items"]] == [False]
 
     def test_an_added_row_leaves_it_out(self, ada: Any) -> None:
         view = withholding(many_spec(SecretRow), commit_button="save", add_button="add")

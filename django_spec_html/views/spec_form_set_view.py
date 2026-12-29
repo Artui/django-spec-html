@@ -195,8 +195,9 @@ class SpecFormSetView(SpecPageBase):
     never read, so it refuses nothing, and the kernel drops it from the call
     besides. The single page shows such a field disabled and empty instead,
     once; here it would be repeated in every row. A refused row is still
-    validated with the field, blank, so the form's ``clean()`` finds it. The
-    key an edited set's rows are sent with cannot be withheld.
+    validated with the field, blank and not required, so the form's
+    ``clean()`` finds it. The key an edited set's rows are sent with cannot be
+    withheld.
 
     **A success message** is ``success_message`` formatted with
     ``{"count": n}``, the number of rows the call carried, so
@@ -346,7 +347,11 @@ class SpecFormSetView(SpecPageBase):
             bound["queryset"] = _rows(edits, target)
         if issubclass(formset_class, _EditedSet) and isinstance(target, QuerySet):
             bound["rows"] = _keyed_rows(type(self).__name__, spec, target, served)
-        return formset_class(**bound, form_kwargs=dict(keywords))
+        formset = formset_class(**bound, form_kwargs=dict(keywords))
+        if isinstance(formset, _Withholding):
+            for form in formset.forms:
+                formset.leave_out(form)
+        return formset
 
     def _arguments(
         self, form: BaseFormSet, spec: ServiceSpec, url_kwargs: Mapping[str, Any], served: Served
@@ -653,8 +658,14 @@ class _Withholding(BaseFormSet):
         self.whole: dict[forms.BaseForm, dict[str, forms.Field]] = {}
         super().__init__(*args, **kwargs)
 
-    def add_fields(self, form: forms.BaseForm, index: int | None) -> None:
-        super().add_fields(form, index)
+    @property
+    def empty_form(self) -> forms.BaseForm:
+        form = super().empty_form
+        self.leave_out(form)
+        return form
+
+    def leave_out(self, form: forms.BaseForm) -> None:
+        """Take the withheld fields off ``form``, once the formset's own class is done with it."""
         self.whole[form] = dict(form.fields)
         for name in self.withheld:
             form.fields.pop(name, None)
@@ -665,6 +676,7 @@ class _Withholding(BaseFormSet):
         held = self.withheld & whole.keys()
         for name in held:
             whole[name].disabled = True
+            whole[name].required = False
         form.initial = {**form.initial, **dict.fromkeys(held)}
         form.fields = whole
         clean_held_to_their_columns(form)

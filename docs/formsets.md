@@ -141,9 +141,15 @@ SpecFormSetView.as_view(
 - **A posted value is never read**, so a malformed one refuses nothing, and it
   never reaches the service.
 - **A refused row is still validated whole**, as the Validator validates it,
-  with the field blank: the form's `clean()` finds it in `cleaned_data`. A
-  refusal naming the field is its form's non-field error, prefixed with the
+  with the field blank and not required: the form's `clean()` finds it in
+  `cleaned_data`. It finds the blank even where the spec's `input_data` fills
+  the field for the service, so a rule demanding a value there shows its
+  message on a refused page. A refusal naming the field is its form's non-field error, prefixed with the
   name, since there is no control to put it beside.
+- **On an edited set, the form cleans a withheld field to its empty value**, as
+  it cleans any field nobody sent: a stored `True` reaches the service as
+  `False`. A service that saves the row whole writes that over the stored
+  value, so save the other fields alone, or leave the field off the row form.
 - **The key of an edited set cannot be withheld**: without it no row could be
   told from a new one. A model formset is refused at `as_view()`, and a set
   edited through `form_class` when it is first built. Withholding a declared
