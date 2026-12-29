@@ -141,8 +141,8 @@ SpecFormSetView.as_view(
 - **A posted value is never read**, so a malformed one refuses nothing, and it
   never reaches the service.
 - **A refused row is still validated whole**, as the Validator validates it,
-  with the field blank and not required: the form's `clean()` finds it in
-  `cleaned_data`. It finds the blank even where the spec's `input_data` fills
+  with the field blank: the form's `clean()` finds it in `cleaned_data`, a
+  required one too. It finds the blank even where the spec's `input_data` fills
   the field for the service, so a rule demanding a value there shows its
   message on a refused page. A refusal naming the field is its form's non-field error, prefixed with the
   name, since there is no control to put it beside.

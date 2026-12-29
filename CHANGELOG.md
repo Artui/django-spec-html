@@ -15,8 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`SpecFormSetView` leaves a withheld row field out of its forms**: every row's, the formset's
   `empty_form` and the row an htmx add answers, whether the rows come from the Validator's
   form, its `formset_class`, a model formset or `form_class`. A posted value is never read, so
-  a malformed one refuses nothing. A refused row is still validated with the field, blank and
-  not required, and a refusal naming it is a non-field error of its form. `SpecFormView` still shows a withheld
+  a malformed one refuses nothing. A refused row is still validated with the field, blank, and a
+  refusal naming it is a non-field error of its form. `SpecFormView` still shows a withheld
   field disabled and empty.
 - **A row form may leave out a required row parameter the server withholds**, which the kernel
   allows where the parameter declares a default.

@@ -2219,6 +2219,15 @@ class ReadsEachForm(forms.BaseFormSet):
             form.fields["secret"].help_text = "Ours."
 
 
+class AsksEachFormIfItChanged(forms.BaseFormSet):
+    """Has each form answer ``has_changed()``, which Django caches, as it is built."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for form in self.forms:
+            form.has_changed()
+
+
 class AssignsToEachForm(forms.BaseFormSet):
     """Puts the field on each built form."""
 
@@ -2347,6 +2356,73 @@ class TestAWithheldRowField:
         assert seen[-1] == ""
         assert post(view, ada, posted({"title": "One"})).status_code == 302
         assert seen[-1] == "ours"
+
+    def test_a_required_one_blank_reaches_no_check_but_the_form_s_clean(self, ada: Any) -> None:
+        class Doubles(forms.Form):
+            title = forms.CharField(max_length=5)
+            secret = forms.IntegerField()
+
+            def clean_secret(self) -> int:
+                return self.cleaned_data["secret"] * 2
+
+            def clean(self) -> None:
+                assert "secret" in self.cleaned_data
+
+        view = withholding(many_spec(Doubles, input_data=lambda: {"secret": 1}))
+        response = post(view, ada, posted({"title": "too long"}))
+        assert response.status_code == 400
+        [form] = response.context_data["formset"].forms
+        assert (list(form.errors), "secret" in form.cleaned_data) == (["title"], False)
+
+    def test_a_required_one_blank_never_reaches_the_edited_row(
+        self, ada: Any, notes: list[Note], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        owners: list[Any] = []
+        monkeypatch.setattr(Note, "clean", lambda note: owners.append(note.owner))
+
+        class Owned(forms.ModelForm):
+            class Meta:
+                model = Note
+                fields = ("title", "owner")
+
+            def clean(self) -> dict[str, Any]:
+                super().clean()
+                return dict(self.cleaned_data)
+
+        owned = forms.modelformset_factory(Note, form=Owned, extra=0)
+        spec = edit_spec(
+            validator=FormValidator(owned.form, formset_class=owned),
+            input_data=lambda: {"owner": ada.pk},
+        )
+        held = ServerArguments(withheld=frozenset({"items.owner"}))
+        data = {**management(3, 3), **_unchanged(notes), "form-0-title": "x" * 500}
+        response = edit_set_post(page(spec, server_arguments=held), ada, data)
+        assert response.status_code == 400
+        assert set(owners) == {ada}
+
+    def test_a_refused_row_keeps_a_clean_of_its_own(self, ada: Any) -> None:
+        def own() -> None:
+            raise forms.ValidationError(CLOSED)
+
+        class Carries(forms.Form):
+            title = forms.CharField(max_length=5)
+            secret = forms.CharField(required=False)
+
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                self.clean = own
+
+        response = post(withholding(many_spec(Carries)), ada, posted({"title": "too long"}))
+        assert row_errors(response)[0]["__all__"] == [CLOSED]
+        assert response.context_data["formset"].forms[0].clean is own
+
+    def test_an_untouched_extra_row_sends_nothing_whatever_the_field_s_initial(
+        self, ada: Any
+    ) -> None:
+        asking = forms.formset_factory(SecretRow, formset=AsksEachFormIfItChanged, extra=2)
+        spec = many_spec(validator=Watched(SecretRow, formset_class=asking))
+        assert post(withholding(spec), ada, posted({"title": "One"}, {})).status_code == 302
+        assert rows(spec) == [{"title": "One"}]
 
     def test_a_form_that_dropped_it_itself_is_refused_as_any_other(self, ada: Any) -> None:
         class Drops(forms.Form):
